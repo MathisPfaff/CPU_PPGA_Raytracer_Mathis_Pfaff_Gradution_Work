@@ -7,4 +7,12 @@ project(GP1_Raytracer)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+include(FetchContent)
+FetchContent_Declare(
+    FlyFish
+    GIT_REPOSITORY https://github.com/fdlombae/FlyFish.git
+    GIT_TAG main
+)
+FetchContent_MakeAvailable(FlyFish)
+
 add_subdirectory(project)

@@ -14,6 +14,8 @@ set(SOURCES
 # Create the executable
 add_executable(${PROJECT_NAME} ${SOURCES})
 
+target_link_libraries(${PROJECT_NAME} PRIVATE FlyFish::FlyFish)
+
 # DirectX11
 option(DIRECTX_11_ENABLED "Enable DirectX 11 Support" OFF)
 if(DIRECTX_11_ENABLED)
