@@ -2,6 +2,8 @@
 #include <fstream>
 #include "Math.h"
 #include "DataTypes.h"
+#include <cmath>
+#include <flyfish/FlyFish.h>
 
 namespace dae
 {
@@ -57,29 +59,78 @@ namespace dae
 		//PLANE HIT-TESTS
 		inline bool HitTest_Plane(const Plane& plane, const Ray& ray, HitRecord& hitRecord, bool ignoreHitRecord = false)
 		{
-			Vector3 Vectorl = plane.origin - ray.origin;
+			const flyfish::TriVector rayOrigin = flyfish::TriVector::Point(
+				ray.origin.x, ray.origin.y, ray.origin.z);
 
-			float t = Vector3::Dot(Vectorl, plane.normal) / Vector3::Dot(ray.direction, plane.normal);
-			
-			if(t < ray.min || t >= ray.max)
+			const flyfish::TriVector rayDirection = flyfish::TriVector::Direction(
+				ray.direction.x, ray.direction.y, ray.direction.z);
+
+			const flyfish::BiVector rayLine =
+				flyfish::BiVector::LineFromPoints(rayOrigin, rayDirection);
+
+			// Plane equation: normal . position + offset = 0.
+			const float offset = -Vector3::Dot(plane.normal, plane.origin);
+			const flyfish::Vector pgaPlane = flyfish::Vector::Plane(
+				plane.normal.x, plane.normal.y, plane.normal.z, offset);
+
+			// The meet is a homogeneous point.
+			const flyfish::TriVector intersection = rayLine ^ pgaPlane;
+			const float weight = intersection.e123();
+
+			// Parallel rays and rays lying in the plane have no unique intersection.
+			if (weight == 0.0f || !std::isfinite(weight))
 			{
 				if (!ignoreHitRecord) hitRecord.didHit = false;
+				return false;
 			}
-			else
-			{
-				if (!ignoreHitRecord)
-				{
-					hitRecord.didHit = true;
-					hitRecord.t = t;
-					hitRecord.origin = ray.origin + ray.direction * t;
-					hitRecord.normal = plane.normal;
-					hitRecord.materialIndex = plane.materialIndex;
-				}
 
-				return true;
+			// Recover the original ray parameter, including for non-unit directions.
+			const float t = -(pgaPlane ^ rayOrigin).e0123() / weight;
+
+			if (!std::isfinite(t) || t < ray.min || t >= ray.max)
+			{
+				if (!ignoreHitRecord) hitRecord.didHit = false;
+				return false;
 			}
-			
-			return false;
+
+			if (!ignoreHitRecord)
+			{
+				hitRecord.didHit = true;
+				hitRecord.t = t;
+				hitRecord.origin = Vector3{
+					intersection.e032() / weight,
+					intersection.e013() / weight,
+					intersection.e021() / weight
+				};
+				hitRecord.normal = plane.normal;
+				hitRecord.materialIndex = plane.materialIndex;
+			}
+
+			return true;
+
+			//Vector3 Vectorl = plane.origin - ray.origin;
+			//
+			//float t = Vector3::Dot(Vectorl, plane.normal) / Vector3::Dot(ray.direction, plane.normal);
+			//
+			//if(t < ray.min || t >= ray.max)
+			//{
+			//	if (!ignoreHitRecord) hitRecord.didHit = false;
+			//}
+			//else
+			//{
+			//	if (!ignoreHitRecord)
+			//	{
+			//		hitRecord.didHit = true;
+			//		hitRecord.t = t;
+			//		hitRecord.origin = ray.origin + ray.direction * t;
+			//		hitRecord.normal = plane.normal;
+			//		hitRecord.materialIndex = plane.materialIndex;
+			//	}
+			//
+			//	return true;
+			//}
+			//
+			//return false;
 		}
 
 		inline bool HitTest_Plane(const Plane& plane, const Ray& ray)
