@@ -62,22 +62,37 @@ namespace dae
 	};
 
 	//+++++++++++++++++++++++++++++++++++++++++
-	//REFERENCE Scene
-	class Scene_Reference final : public Scene
+	//PLANE Scene
+	class Scene_Plane final : public Scene
 	{
 	public:
-		Scene_Reference() = default;
-		~Scene_Reference() override = default;
+		Scene_Plane() = default;
+		~Scene_Plane() override = default;
 
-		Scene_Reference(const Scene_Reference&) = delete;
-		Scene_Reference(Scene_Reference&&) noexcept = delete;
-		Scene_Reference& operator=(const Scene_Reference&) = delete;
-		Scene_Reference& operator=(Scene_Reference&&) noexcept = delete;
+		Scene_Plane(const Scene_Plane&) = delete;
+		Scene_Plane(Scene_Plane&&) noexcept = delete;
+		Scene_Plane& operator=(const Scene_Plane&) = delete;
+		Scene_Plane& operator=(Scene_Plane&&) noexcept = delete;
 
 		void Initialize() override;
 		void Update(Timer* pTimer) override;
-	private:
-		TriangleMesh* m_Meshes[3]{};
+	};
+
+	//+++++++++++++++++++++++++++++++++++++++++
+	//SPHERE Scene
+	class Scene_Sphere final : public Scene
+	{
+	public:
+		Scene_Sphere() = default;
+		~Scene_Sphere() override = default;
+
+		Scene_Sphere(const Scene_Sphere&) = delete;
+		Scene_Sphere(Scene_Sphere&&) noexcept = delete;
+		Scene_Sphere& operator=(const Scene_Sphere&) = delete;
+		Scene_Sphere& operator=(Scene_Sphere&&) noexcept = delete;
+
+		void Initialize() override;
+		void Update(Timer* pTimer) override;
 	};
 
 	//+++++++++++++++++++++++++++++++++++++++++

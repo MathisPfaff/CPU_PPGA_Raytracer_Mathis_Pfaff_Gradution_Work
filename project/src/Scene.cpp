@@ -134,11 +134,11 @@ namespace dae {
 #pragma endregion
 #pragma endregion
 
-#pragma region REFERENCE SCENE
+#pragma region PLANE SCENE
 
-	void Scene_Reference::Initialize()
+	void Scene_Plane::Initialize()
 	{
-		sceneName = "Reference Scene";
+		sceneName = "Plane Scene";
 		m_Camera.origin = { 0,3,-9 };
 		m_Camera.fovAngle = 45.f;
 
@@ -153,7 +153,33 @@ namespace dae {
 		AddPlane(Vector3{ 5.f, 0.f, 0.f }, Vector3{ -1.f, 0.f, 0.f }, matId_SolidColor_Yellow);
 		AddPlane(Vector3{ -5.f, 0.f, 0.f }, Vector3{ 1.f, 0.f, 0.f }, matId_SolidColor_Yellow);
 	}
-	void Scene_Reference::Update(Timer* pTimer)
+	void Scene_Plane::Update(Timer* pTimer)
+	{
+		Scene::Update(pTimer);
+	}
+#pragma endregion
+
+#pragma region SPHERE SCENE
+
+	void Scene_Sphere::Initialize()
+	{
+		sceneName = "Sphere Scene";
+		m_Camera.origin = { 0,3,-9 };
+		m_Camera.fovAngle = 45.f;
+
+		const unsigned char matId_SolidColor_Red = AddMaterial(new Material_SolidColor(colors::Red));
+		const unsigned char matId_SolidColor_Blue = AddMaterial(new Material_SolidColor(colors::Blue));
+		const unsigned char matId_SolidColor_Green = AddMaterial(new Material_SolidColor(colors::Green));
+		const unsigned char matId_SolidColor_Yellow = AddMaterial(new Material_SolidColor(colors::Yellow)); 
+		const unsigned char matId_SolidColor_Purple = AddMaterial(new Material_SolidColor(ColorRGB{ 0.7f, 0.2f, 0.9f }));
+
+		AddSphere(Vector3{ -2.4f, 1.8f, -2.f }, 2.35f, matId_SolidColor_Red);
+		AddSphere(Vector3{ -3.65f, 6.3f, 1.5f }, 2.f, matId_SolidColor_Blue);
+		AddSphere(Vector3{ -1.65f, 4.3f, -1.f }, 0.5f, matId_SolidColor_Green);
+		AddSphere(Vector3{ 2.66f, 5.28f, 10.f }, 5.f, matId_SolidColor_Yellow);
+		AddSphere(Vector3{ 5.06f, -5.15f, 30.f }, 1.5f, matId_SolidColor_Purple);
+	}
+	void Scene_Sphere::Update(Timer* pTimer)
 	{
 		Scene::Update(pTimer);
 	}

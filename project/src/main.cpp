@@ -34,7 +34,7 @@ int main(int argc, char* args[])
 	#endif
 
 	std::string scene;
-	std::cout << "Enter r for reference scene or b for bunny scene: ";
+	std::cout << "p - plane scene, s - sphere scene, t - triangle scene: ";
 	std::cin >> scene;
 
 	//Create window + surfaces
@@ -58,20 +58,24 @@ int main(int argc, char* args[])
 
 	Scene* pScene = nullptr;
 
-	if (scene == "r")
+	if (scene == "p")
 	{
-		pScene = new Scene_Reference();
+		pScene = new Scene_Plane();
 		pScene->Initialize();
 	}
-	else if (scene == "b")
+	else if (scene == "s")
 	{
-		pScene = new Scene_Bunny();
+		pScene = new Scene_Sphere();
 		pScene->Initialize();
+	}
+	else if (scene == "t")
+	{
+
 	}
 	else
 	{
 		std::cout << "Invalid scene, loading Reference scene\n";
-		pScene = new Scene_Reference();
+		pScene = new Scene_Plane();
 		pScene->Initialize();
 	}
 
