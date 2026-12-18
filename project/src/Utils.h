@@ -13,40 +13,123 @@ namespace dae
 		//SPHERE HIT-TESTS
 		inline bool HitTest_Sphere(const Sphere& sphere, const Ray& ray, HitRecord& hitRecord, bool ignoreHitRecord = false)
 		{
-			Vector3 vectorL = sphere.origin - ray.origin;
+			using flyfish::BiVector;
+			using flyfish::TriVector;
+			using flyfish::Vector;
 
-			float od2 = dae::Square(Vector3::Reject(vectorL, ray.direction).Magnitude());
+			const auto miss = [&]() {
+				if (!ignoreHitRecord)
+					hitRecord.didHit = false;
+				return false;
+				};
 
+			// Preconditions: finite inputs, positive radius, nonzero direction.
+			if (!(sphere.radius > 0.0f) || !std::isfinite(sphere.radius))
+				return miss();
 
-			if (od2 > dae::Square(sphere.radius))
+			const TriVector origin = TriVector::Point(
+				ray.origin.x, ray.origin.y, ray.origin.z);
+
+			const TriVector direction = TriVector::Direction(
+				ray.direction.x, ray.direction.y, ray.direction.z);
+
+			const TriVector center = TriVector::Point(
+				sphere.origin.x, sphere.origin.y, sphere.origin.z);
+
+			const BiVector unnormalizedLine =
+				BiVector::LineFromPoints(origin, direction);
+
+			const float speed = unnormalizedLine.Norm();
+			if (!(speed > 0.0f) || !std::isfinite(speed))
+				return miss();
+
+			const BiVector line = unnormalizedLine / speed;
+
+			// Plane through the center, perpendicular to the line.
+			const Vector perpendicularPlane = line | center;
+
+			// Meet the line with that plane to obtain the closest point.
+			const TriVector homogeneousFoot = line ^ perpendicularPlane;
+			const float weight = homogeneousFoot.e123();
+
+			if (weight == 0.0f || !std::isfinite(weight))
+				return miss();
+
+			const TriVector foot = homogeneousFoot / weight;
+
+			// The difference between normalized points is an ideal point.
+			const float distanceToLine = (foot - center).VNorm();
+			const float halfChordSquared =
+				sphere.radius * sphere.radius - distanceToLine * distanceToLine;
+
+			if (!std::isfinite(halfChordSquared) || halfChordSquared < 0.0f)
+				return miss();
+
+			const TriVector originToFoot = foot - origin;
+
+			// Signed distance from the origin to the closest point, measured
+			// along the normalized ray direction.
+			const float along =
+				(originToFoot.e032() * ray.direction.x +
+					originToFoot.e013() * ray.direction.y +
+					originToFoot.e021() * ray.direction.z) / speed;
+
+			const float halfChord = std::sqrt(halfChordSquared);
+
+			// Divide by speed because ray.direction need not be unit length.
+			float t = (along - halfChord) / speed;
+			if (!std::isfinite(t) || t < ray.min || t >= ray.max)
 			{
-				if (!ignoreHitRecord) hitRecord.didHit = false;
+				t = (along + halfChord) / speed;
+				if (!std::isfinite(t) || t < ray.min || t >= ray.max)
+					return miss();
 			}
-			else
+
+			if (!ignoreHitRecord)
 			{
-				float t = Vector3::Dot(vectorL, ray.direction) - sqrt(dae::Square(sphere.radius) - od2);
-				
-				if (t < ray.min || t >= ray.max)
-				{
-					if (!ignoreHitRecord) hitRecord.didHit = false;
-				}
-				else
-				{
-					if (!ignoreHitRecord)
-					{
-						hitRecord.didHit = true;
-						hitRecord.t = t;
-						hitRecord.origin = ray.origin + ray.direction * hitRecord.t;
-						hitRecord.normal = (hitRecord.origin - sphere.origin).Normalized();
-						hitRecord.materialIndex = sphere.materialIndex;
-					}
-
-					return true;
-				}
-				
+				hitRecord.didHit = true;
+				hitRecord.t = t;
+				hitRecord.origin = ray.origin + ray.direction * t;
+				hitRecord.normal = (hitRecord.origin - sphere.origin).Normalized();
+				hitRecord.materialIndex = sphere.materialIndex;
 			}
 
-			return false;
+			return true;
+
+			//Vector3 vectorL = sphere.origin - ray.origin;
+			//
+			//float od2 = dae::Square(Vector3::Reject(vectorL, ray.direction).Magnitude());
+			//
+			//
+			//if (od2 > dae::Square(sphere.radius))
+			//{
+			//	if (!ignoreHitRecord) hitRecord.didHit = false;
+			//}
+			//else
+			//{
+			//	float t = Vector3::Dot(vectorL, ray.direction) - sqrt(dae::Square(sphere.radius) - od2);
+			//	
+			//	if (t < ray.min || t >= ray.max)
+			//	{
+			//		if (!ignoreHitRecord) hitRecord.didHit = false;
+			//	}
+			//	else
+			//	{
+			//		if (!ignoreHitRecord)
+			//		{
+			//			hitRecord.didHit = true;
+			//			hitRecord.t = t;
+			//			hitRecord.origin = ray.origin + ray.direction * hitRecord.t;
+			//			hitRecord.normal = (hitRecord.origin - sphere.origin).Normalized();
+			//			hitRecord.materialIndex = sphere.materialIndex;
+			//		}
+			//
+			//		return true;
+			//	}
+			//	
+			//}
+			//
+			//return false;
 		}
 
 		inline bool HitTest_Sphere(const Sphere& sphere, const Ray& ray)
