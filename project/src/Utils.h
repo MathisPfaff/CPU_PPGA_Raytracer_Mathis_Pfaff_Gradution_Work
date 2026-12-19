@@ -226,46 +226,116 @@ namespace dae
 		//TRIANGLE HIT-TESTS
 		inline bool HitTest_Triangle(const Triangle& triangle, const Ray& ray, HitRecord& hitRecord, bool ignoreHitRecord = false)
 		{
-			const float dot{ Vector3::Dot(triangle.normal, ray.direction) };
+			const auto rayOrigin = flyfish::TriVector::Point(ray.origin.x, ray.origin.y, ray.origin.z);
+			const auto rayDirection = flyfish::TriVector::Direction(ray.direction.x, ray.direction.y, ray.direction.z);
+			const auto rayLine = flyfish::BiVector::LineFromPoints(rayOrigin, rayDirection);
 
-			if (triangle.cullMode == TriangleCullMode::BackFaceCulling && dot > 0) return false;
-			if (triangle.cullMode == TriangleCullMode::FrontFaceCulling && dot < 0) return false;
-			if (AreEqual(dot, 0)) return false;
+			const auto v0 = flyfish::TriVector::Point(triangle.v0.x, triangle.v0.y, triangle.v0.z);
+			const auto v1 = flyfish::TriVector::Point(triangle.v1.x, triangle.v1.y, triangle.v1.z);
+			const auto v2 = flyfish::TriVector::Point(triangle.v2.x, triangle.v2.y, triangle.v2.z);
 
-			const Vector3& l{ triangle.v0 - ray.origin };
-			const float t{ Vector3::Dot(l, triangle.normal) / dot };
-			if (t < ray.min || t > ray.max) return false;
+			const float s0 = (rayLine ^ flyfish::BiVector::LineFromPoints(v0, v1)).e0123();
+			const float s1 = (rayLine ^ flyfish::BiVector::LineFromPoints(v1, v2)).e0123();
 
-			const Vector3& hitPoint = ray.origin + ray.direction * t;
-
-			Vector3 e{ triangle.v1 - triangle.v0 };
-			Vector3 p{ hitPoint - triangle.v0 };
-			if (Vector3::Dot(Vector3::Cross(e, p), triangle.normal) < 0)
-			{
+			if ((s0 < 0 && s1 > 0) || (s0 > 0 && s1 < 0)) 
 				return false;
-			}
 
-			e = triangle.v2 - triangle.v1;
-			p = hitPoint - triangle.v1;
-			if (Vector3::Dot(Vector3::Cross(e, p), triangle.normal) < 0)
-			{
-				return false;
-			}
+			const float s2 = (rayLine ^ flyfish::BiVector::LineFromPoints(v2, v0)).e0123();
 
-			e = triangle.v0 - triangle.v2;
-			p = hitPoint - triangle.v2;
-			if (Vector3::Dot(Vector3::Cross(e, p), triangle.normal) < 0)
-			{
+			if ((s2 < 0 && (s0 > 0 || s1 > 0)) ||
+				(s2 > 0 && (s0 < 0 || s1 < 0)))
 				return false;
-			}
+
+			// Reject invalid side tests and degenerate triangles.
+			if (!std::isfinite(s0) || !std::isfinite(s1) || !std::isfinite(s2))
+				return false;
+
+			const auto trianglePlane = flyfish::BiVector::LineFromPoints(v0, v1) & v2;
+			const float planeNorm = trianglePlane.Norm();
+			if (!(planeNorm > 0.0f) || !std::isfinite(planeNorm))
+				return false;
+
+			// Construct the plane using the stored normal, as the old LA test did.
+			const auto normalPlane = flyfish::Vector::Plane(
+				triangle.normal.x, triangle.normal.y, triangle.normal.z, 0.0f);
+
+			const float offset = -(normalPlane ^ v0).e0123();
+			const auto pgaPlane = flyfish::Vector::Plane(
+				triangle.normal.x, triangle.normal.y, triangle.normal.z, offset);
+
+			const auto intersection = rayLine ^ pgaPlane;
+			const float weight = intersection.e123();
+
+			if (!std::isfinite(weight) || AreEqual(weight, 0.0f))
+				return false;
+
+			if (triangle.cullMode == TriangleCullMode::BackFaceCulling && weight > 0)
+				return false;
+			if (triangle.cullMode == TriangleCullMode::FrontFaceCulling && weight < 0)
+				return false;
+
+			const float t = -(pgaPlane ^ rayOrigin).e0123() / weight;
+			if (!std::isfinite(t) || t < ray.min || t > ray.max)
+				return false;
+
+			const Vector3 hitPoint{
+				intersection.e032() / weight,
+				intersection.e013() / weight,
+				intersection.e021() / weight
+			};
+
+			if (!std::isfinite(hitPoint.x) ||
+				!std::isfinite(hitPoint.y) ||
+				!std::isfinite(hitPoint.z))
+				return false;
 
 			hitRecord.didHit = true;
 			hitRecord.t = t;
 			hitRecord.materialIndex = triangle.materialIndex;
-			hitRecord.origin = ray.origin + ray.direction * t;
+			hitRecord.origin = hitPoint;
 			hitRecord.normal = triangle.normal;
-
 			return true;
+
+			//const float dot{ Vector3::Dot(triangle.normal, ray.direction) };
+			//
+			//if (triangle.cullMode == TriangleCullMode::BackFaceCulling && dot > 0) return false;
+			//if (triangle.cullMode == TriangleCullMode::FrontFaceCulling && dot < 0) return false;
+			//if (AreEqual(dot, 0)) return false;
+			//
+			//const Vector3& l{ triangle.v0 - ray.origin };
+			//const float t{ Vector3::Dot(l, triangle.normal) / dot };
+			//if (t < ray.min || t > ray.max) return false;
+			//
+			//const Vector3& hitPoint = ray.origin + ray.direction * t;
+			//
+			//Vector3 e{ triangle.v1 - triangle.v0 };
+			//Vector3 p{ hitPoint - triangle.v0 };
+			//if (Vector3::Dot(Vector3::Cross(e, p), triangle.normal) < 0)
+			//{
+			//	return false;
+			//}
+			//
+			//e = triangle.v2 - triangle.v1;
+			//p = hitPoint - triangle.v1;
+			//if (Vector3::Dot(Vector3::Cross(e, p), triangle.normal) < 0)
+			//{
+			//	return false;
+			//}
+			//
+			//e = triangle.v0 - triangle.v2;
+			//p = hitPoint - triangle.v2;
+			//if (Vector3::Dot(Vector3::Cross(e, p), triangle.normal) < 0)
+			//{
+			//	return false;
+			//}
+			//
+			//hitRecord.didHit = true;
+			//hitRecord.t = t;
+			//hitRecord.materialIndex = triangle.materialIndex;
+			//hitRecord.origin = ray.origin + ray.direction * t;
+			//hitRecord.normal = triangle.normal;
+			//
+			//return true;
 		}
 
 		inline bool HitTest_Triangle(const Triangle& triangle, const Ray& ray)

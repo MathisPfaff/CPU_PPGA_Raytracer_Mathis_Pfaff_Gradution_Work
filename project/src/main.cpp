@@ -70,7 +70,8 @@ int main(int argc, char* args[])
 	}
 	else if (scene == "t")
 	{
-
+		pScene = new Scene_Triangle();
+		pScene->Initialize();
 	}
 	else
 	{

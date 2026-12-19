@@ -185,6 +185,51 @@ namespace dae {
 	}
 #pragma endregion
 
+#pragma region TRIANGLE SCENE
+	void Scene_Triangle::Initialize()
+	{
+		sceneName = "Triangle Scene";
+		m_Camera.origin = { 0, 3, -9 };
+		m_Camera.fovAngle = 45.f;
+
+		const auto red = AddMaterial(new Material_SolidColor(colors::Red));
+		const auto green = AddMaterial(new Material_SolidColor(colors::Green));
+		const auto blue = AddMaterial(new Material_SolidColor(colors::Blue));
+
+		const Triangle baseTriangle{
+			Vector3{ -.75f, 1.5f, 0.f },
+			Vector3{ .75f, 0.f, 0.f },
+			Vector3{ -.75f, 0.f, 0.f }
+		};
+
+		const auto addTriangle = [&](float x, unsigned char material, TriangleCullMode cullMode)
+			{
+				auto* mesh = AddTriangleMesh(cullMode, material);
+				mesh->AppendTriangle(baseTriangle, true);
+				mesh->Translate({ x, 2.25f, 0.f });
+				mesh->UpdateAABB();
+				mesh->UpdateTransforms();
+			};
+
+		addTriangle(-1.75f, red, TriangleCullMode::NoCulling);
+		addTriangle(0.f, green, TriangleCullMode::BackFaceCulling);
+		addTriangle(1.75f, blue, TriangleCullMode::FrontFaceCulling);
+	}
+
+	void Scene_Triangle::Update(Timer* pTimer)
+	{
+		Scene::Update(pTimer);
+
+		const float yawAngle = pTimer->GetTotal() * 0.75f;
+		for (auto& mesh : m_TriangleMeshGeometries)
+		{
+			mesh.RotateY(yawAngle);
+			mesh.UpdateTransforms();
+		}
+	}
+#pragma endregion
+
+
 #pragma region BUNNY SCENE
 
 	void Scene_Bunny::Initialize()

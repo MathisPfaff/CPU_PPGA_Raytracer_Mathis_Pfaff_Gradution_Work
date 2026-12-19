@@ -96,6 +96,15 @@ namespace dae
 	};
 
 	//+++++++++++++++++++++++++++++++++++++++++
+	//TRIANGLE Scene
+	class Scene_Triangle final : public Scene
+	{
+	public:
+		void Initialize() override;
+		void Update(Timer* pTimer) override;
+	};
+
+	//+++++++++++++++++++++++++++++++++++++++++
 	//Bunny Scene
 	class Scene_Bunny final : public Scene
 	{
