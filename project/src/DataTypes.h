@@ -63,12 +63,14 @@ namespace dae
 			CalculateNormals();
 
 			//Update Transforms
+			UpdateAABB();
 			UpdateTransforms();
 		}
 
 		TriangleMesh(const std::vector<Vector3>& _positions, const std::vector<int>& _indices, const std::vector<Vector3>& _normals, TriangleCullMode _cullMode) :
 			positions(_positions), indices(_indices), normals(_normals), cullMode(_cullMode)
 		{
+			UpdateAABB();
 			UpdateTransforms();
 		}
 
@@ -76,6 +78,8 @@ namespace dae
 		std::vector<Vector3> normals{};
 		std::vector<int> indices{};
 		unsigned char materialIndex{};
+
+		bool useAABB{ true };
 
 		TriangleCullMode cullMode{ TriangleCullMode::BackFaceCulling };
 
@@ -128,12 +132,21 @@ namespace dae
 
 		void CalculateNormals()
 		{
-			for (int idx{}; idx < indices.size(); idx += 3)
-			{
-				const Vector3 edgeV0V1 = positions[idx + 1] - positions[idx];
-				const Vector3 edgeV0V2 = positions[idx + 2] - positions[idx];
+			normals.clear();
 
-				normals.push_back(Vector3::Cross(edgeV0V1, edgeV0V2).Normalized());
+			for (size_t idx = 0; idx < indices.size(); idx += 3)
+			{
+				const Vector3& v0 = positions[indices[idx]];
+				const Vector3& v1 = positions[indices[idx + 1]];
+				const Vector3& v2 = positions[indices[idx + 2]];
+
+				const Vector3 normal = Vector3::Cross(v1 - v0, v2 - v0);
+				const float length = normal.Magnitude();
+
+				if (!(length > 0.0f) || !std::isfinite(length))
+					throw std::invalid_argument("Mesh contains a degenerate triangle");
+
+				normals.push_back(normal / length);
 			}
 		}
 
@@ -182,7 +195,7 @@ namespace dae
 			tMinAABB = Vector3::Min(tAABB, tMinAABB);
 			tMaxAABB = Vector3::Max(tAABB, tMaxAABB);
 			// (xmin, ymax,zmax)
-			tAABB = finalTransform.TransformPoint(minAABB.x, maxAABB.y, minAABB.z);
+			tAABB = finalTransform.TransformPoint(minAABB.x, maxAABB.y, maxAABB.z);
 			tMinAABB = Vector3::Min(tAABB, tMinAABB);
 			tMaxAABB = Vector3::Max(tAABB, tMaxAABB);
 

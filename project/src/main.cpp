@@ -34,7 +34,7 @@ int main(int argc, char* args[])
 	#endif
 
 	std::string scene;
-	std::cout << "p - plane scene, s - sphere scene, t - triangle scene: ";
+	std::cout << "p - plane scene, s - sphere scene, t - triangle scene, b - bunny scene: ";
 	std::cin >> scene;
 
 	//Create window + surfaces
@@ -71,6 +71,11 @@ int main(int argc, char* args[])
 	else if (scene == "t")
 	{
 		pScene = new Scene_Triangle();
+		pScene->Initialize();
+	}
+	else if(scene == "b")
+	{
+		pScene = new Scene_Bunny();
 		pScene->Initialize();
 	}
 	else

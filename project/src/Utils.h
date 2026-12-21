@@ -275,8 +275,11 @@ namespace dae
 				return false;
 
 			const float t = -(pgaPlane ^ rayOrigin).e0123() / weight;
-			if (!std::isfinite(t) || t < ray.min || t > ray.max)
+			if (!std::isfinite(t) || t < ray.min || t >= ray.max)
 				return false;
+
+			if (ignoreHitRecord)
+				return true;
 
 			const Vector3 hitPoint{
 				intersection.e032() / weight,
@@ -347,76 +350,78 @@ namespace dae
 #pragma region TriangeMesh HitTest
 		inline bool SlabTest_TriangleMesh(const TriangleMesh& mesh, const Ray& ray)
 		{
-			float t1 = (mesh.transformedMinAABB.x - ray.origin.x) / ray.direction.x;
-			float t2 = (mesh.transformedMaxAABB.x - ray.origin.x) / ray.direction.x;
+			float tMin = ray.min;
+			float tMax = ray.max;
 
-			float tmin = std::min(t1, t2);
-			float tmax = std::max(t1, t2);
+			for (int axis = 0; axis < 3; ++axis)
+			{
+				const float origin = ray.origin[axis];
+				const float direction = ray.direction[axis];
+				const float boxMin = mesh.transformedMinAABB[axis];
+				const float boxMax = mesh.transformedMaxAABB[axis];
 
-			t1 = (mesh.transformedMinAABB.y - ray.origin.y) / ray.direction.y;
-			t2 = (mesh.transformedMaxAABB.y - ray.origin.y) / ray.direction.y;
+				if (direction == 0.0f)
+				{
+					if (origin < boxMin || origin > boxMax)
+						return false;
+					continue;
+				}
 
-			tmin = std::max(tmin, std::min(t1, t2));
-			tmax = std::min(tmax, std::max(t1, t2));
+				float t1 = (boxMin - origin) / direction;
+				float t2 = (boxMax - origin) / direction;
 
-			t1 = (mesh.transformedMinAABB.z - ray.origin.z) / ray.direction.z;
-			t2 = (mesh.transformedMaxAABB.z - ray.origin.z) / ray.direction.z;
+				if (t1 > t2)
+					std::swap(t1, t2);
 
-			tmin = std::max(tmin, std::min(t1, t2));
-			tmax = std::min(tmax, std::max(t1, t2));
+				tMin = std::max(tMin, t1);
+				tMax = std::min(tMax, t2);
 
-			return tmax > 0 && tmax >= tmin;
+				if (tMin > tMax)
+					return false;
+			}
+
+			return true;
 		}
 
 		inline bool HitTest_TriangleMesh(const TriangleMesh& mesh, const Ray& ray, HitRecord& hitRecord, bool ignoreHitRecord = false)
 		{
-			if (!SlabTest_TriangleMesh(mesh, ray))
-			{
+			if (mesh.useAABB && !SlabTest_TriangleMesh(mesh, ray))
 				return false;
-			}
-			
-			Triangle tempTriangle{};
 
-			if (ignoreHitRecord) // for light rays, invert culling
+			Triangle triangle{};
+			triangle.cullMode = mesh.cullMode;
+
+			HitRecord closest{};
+			bool found = false;
+
+			for (size_t idx = 0; idx < mesh.indices.size(); idx += 3)
 			{
-				switch (mesh.cullMode)
+				triangle.v0 = mesh.transformedPositions[mesh.indices[idx]];
+				triangle.v1 = mesh.transformedPositions[mesh.indices[idx + 1]];
+				triangle.v2 = mesh.transformedPositions[mesh.indices[idx + 2]];
+				triangle.normal = mesh.transformedNormals[idx / 3];
+
+				HitRecord candidate{};
+				if (!HitTest_Triangle(triangle, ray, candidate, ignoreHitRecord))
+					continue;
+
+				if (ignoreHitRecord)
+					return true;
+
+				if (candidate.t < closest.t)
 				{
-				case TriangleCullMode::BackFaceCulling:
-					tempTriangle.cullMode = TriangleCullMode::FrontFaceCulling;
-					break;
-				case TriangleCullMode::FrontFaceCulling:
-					tempTriangle.cullMode = TriangleCullMode::BackFaceCulling;
-					break;
-				case TriangleCullMode::NoCulling:
-					tempTriangle.cullMode = mesh.cullMode;
-					break;
-				}
-
-			}
-			else
-			{
-				tempTriangle.cullMode = mesh.cullMode;
-			}
-
-			for (int idx{}; idx < mesh.indices.size(); idx += 3)
-			{
-				HitRecord tempHR{};
-				tempTriangle.v0 = mesh.transformedPositions[mesh.indices[idx]];
-				tempTriangle.v1 = mesh.transformedPositions[mesh.indices[idx + 1]];
-				tempTriangle.v2 = mesh.transformedPositions[mesh.indices[idx + 2]];
-				tempTriangle.normal = mesh.transformedNormals[idx / 3];
-				if (HitTest_Triangle(tempTriangle, ray, tempHR, ignoreHitRecord))
-				{
-					if (tempHR.t < hitRecord.t)
-					{
-						hitRecord = tempHR;
-						hitRecord.materialIndex = mesh.materialIndex;
-					}
-
+					closest = candidate;
+					found = true;
 				}
 			}
 
-			return hitRecord.didHit;
+			if (found)
+			{
+				closest.materialIndex = mesh.materialIndex;
+				hitRecord = closest;
+			}
+
+			return found;
 		}
 
 		inline bool HitTest_TriangleMesh(const TriangleMesh& mesh, const Ray& ray)

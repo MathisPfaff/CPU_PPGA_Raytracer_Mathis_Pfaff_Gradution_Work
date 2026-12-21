@@ -26,26 +26,32 @@ namespace dae {
 		m_Materials.clear();
 	}
 
-	void dae::Scene::GetClosestHit(const Ray& ray, HitRecord& closestHit) const
+	void Scene::GetClosestHit(const Ray& ray, HitRecord& closestHit) const
 	{
-		HitRecord tempHit{};
+		closestHit = HitRecord{};
 
 		for (const auto& plane : m_PlaneGeometries)
 		{
-			GeometryUtils::HitTest_Plane(plane, ray, tempHit);
-			closestHit = (tempHit.t < closestHit.t) ? tempHit : closestHit;
+			HitRecord candidate{};
+			if (GeometryUtils::HitTest_Plane(plane, ray, candidate) &&
+				candidate.t < closestHit.t)
+				closestHit = candidate;
 		}
 
 		for (const auto& sphere : m_SphereGeometries)
 		{
-			GeometryUtils::HitTest_Sphere(sphere, ray, tempHit);
-			closestHit = (tempHit.t < closestHit.t) ? tempHit : closestHit;
+			HitRecord candidate{};
+			if (GeometryUtils::HitTest_Sphere(sphere, ray, candidate) &&
+				candidate.t < closestHit.t)
+				closestHit = candidate;
 		}
 
-		for(const auto& triangleMesh : m_TriangleMeshGeometries)
+		for (const auto& mesh : m_TriangleMeshGeometries)
 		{
-			GeometryUtils::HitTest_TriangleMesh(triangleMesh, ray, tempHit);
-			closestHit = (tempHit.t < closestHit.t) ? tempHit : closestHit;
+			HitRecord candidate{};
+			if (GeometryUtils::HitTest_TriangleMesh(mesh, ray, candidate) &&
+				candidate.t < closestHit.t)
+				closestHit = candidate;
 		}
 	}
 
@@ -238,33 +244,19 @@ namespace dae {
 		m_Camera.origin = { 0,3,-9 };
 		m_Camera.fovAngle = 45.f;
 
-		const auto matLambert_GrayBlue = AddMaterial(new Material_Lambert({ .49f, 0.57f, 0.57f }, 1.f));
-		const auto matLambert_White = AddMaterial(new Material_Lambert(colors::White, 1.f));
+		const auto white = AddMaterial(new Material_SolidColor(colors::White));
 
-		AddPlane(Vector3{ 0.f, 0.f, 10.f }, Vector3{ 0.f, 0.f, -1.f }, matLambert_GrayBlue);
-		AddPlane(Vector3{ 0.f, 0.f, 0.f }, Vector3{ 0.f, 1.f, 0.f }, matLambert_GrayBlue);
-		AddPlane(Vector3{ 0.f, 10.f, 0.f }, Vector3{ 0.f, -1.f, 0.f }, matLambert_GrayBlue);
-		AddPlane(Vector3{ 5.f, 0.f, 0.f }, Vector3{ -1.f, 0.f, 0.f }, matLambert_GrayBlue);
-		AddPlane(Vector3{ -5.f, 0.f, 0.f }, Vector3{ 1.f, 0.f, 0.f }, matLambert_GrayBlue);
-
-
-		m_BunnyMesh = AddTriangleMesh(TriangleCullMode::NoCulling, matLambert_White);
+		m_BunnyMesh = AddTriangleMesh(TriangleCullMode::NoCulling, white);
 		Utils::ParseOBJ("Resources/lowpoly_bunny.obj",
 			m_BunnyMesh->positions,
 			m_BunnyMesh->normals,
 			m_BunnyMesh->indices);
 
+		m_BunnyMesh->Scale({ 2.f, 2.f, 2.f });
+		m_BunnyMesh->Translate({ 0.f,0.f,0.f });
+
 		m_BunnyMesh->UpdateAABB();
 		m_BunnyMesh->UpdateTransforms();
-
-		m_BunnyMesh->Scale({ 2.f, 2.f, 2.f });
-		m_BunnyMesh->Translate({ .0f,0.f,0.f });
-
-
-
-		AddPointLight(Vector3{ 0.f, 5.f, 5.f }, 50.f, ColorRGB{ 1.f, .61f, .45f });
-		AddPointLight(Vector3{ -2.5f, 5.f, -5.f }, 70.f, ColorRGB{ 1.f, .8f, .45f });
-		AddPointLight(Vector3{ 2.5f, 2.5f, -5.f }, 50.f, ColorRGB{ .34f, .47f, .68f });
 	}
 	void Scene_Bunny::Update(Timer* pTimer)
 	{
