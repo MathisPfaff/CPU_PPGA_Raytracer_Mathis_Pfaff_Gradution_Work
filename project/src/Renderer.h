@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <vector>
 
 struct SDL_Window;
 struct SDL_Surface;
@@ -31,7 +32,6 @@ namespace dae
 		void Render(Scene* pScene) const;
 		void RenderPixel(const Scene* pScene, uint32_t pixelIndex, float fov, float aspectRatio, const Matrix& cameraToWorld, const Vector3& cameraOrigin) const;
 		bool SaveBufferToImage() const;
-		void CycleLightingMode();
 		LightingMode GetLightingMode() const { return m_CurrentLightingMode; };
 		void ToggleShadows() { m_ShadowsEnabled = !m_ShadowsEnabled; };
 
@@ -46,5 +46,7 @@ namespace dae
 
 		LightingMode m_CurrentLightingMode{ LightingMode::Combined };
 		bool m_ShadowsEnabled{ true };
+
+		std::vector<uint32_t> m_PixelIndices{};
 	};
 }

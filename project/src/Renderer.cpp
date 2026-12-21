@@ -22,6 +22,15 @@ Renderer::Renderer(SDL_Window * pWindow) :
 {
 	//Initialize
 	SDL_GetWindowSize(pWindow, &m_Width, &m_Height);
+
+	const uint32_t amountOfPixels = static_cast<uint32_t>(m_Width * m_Height);
+	m_PixelIndices.reserve(amountOfPixels);
+
+	for (uint32_t idx = 0; idx < amountOfPixels; ++idx)
+	{
+		m_PixelIndices.push_back(idx);
+	}
+
 	m_pBufferPixels = static_cast<uint32_t*>(m_pBuffer->pixels);
 }
 
@@ -36,14 +45,13 @@ void Renderer::Render(Scene* pScene) const
 
 #if defined(PARALLEL_EXECUTION)
 	//Parallel logic
-	const uint32_t amountOfPixels{ uint32_t(m_Width * m_Height) };
-	std::vector<uint32_t> pixelIndices{};
-
-	pixelIndices.reserve(amountOfPixels);
-	for (uint32_t idx{}; idx < amountOfPixels; idx++) pixelIndices.emplace_back(idx);
-
-	std::for_each(std::execution::par, pixelIndices.begin(), pixelIndices.end(), [&](const uint32_t i) {
-		RenderPixel(pScene, i, fov, aspectRatio, cameraToWorld, camera.origin);
+	std::for_each(
+		std::execution::par,
+		m_PixelIndices.begin(),
+		m_PixelIndices.end(),
+		[&](uint32_t i)
+		{
+			RenderPixel(pScene, i, fov, aspectRatio, cameraToWorld, camera.origin);
 		});
 #else
 	//Synchronous logic (no threading)
