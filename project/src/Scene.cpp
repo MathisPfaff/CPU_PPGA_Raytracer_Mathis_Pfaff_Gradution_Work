@@ -76,25 +76,26 @@ namespace dae {
 	}
 
 #pragma region Scene Helpers
-	Sphere* Scene::AddSphere(const Vector3& origin, float radius, unsigned char materialIndex)
+	Sphere* Scene::AddSphere(const flyfish::TriVector& origin, float radius,
+		unsigned char materialIndex)
 	{
-		Sphere s;
-		s.origin = origin;
-		s.radius = radius;
-		s.materialIndex = materialIndex;
+		Sphere sphere{};
+		sphere.origin = origin;
+		sphere.radius = radius;
+		sphere.materialIndex = materialIndex;
 
-		m_SphereGeometries.emplace_back(s);
+		m_SphereGeometries.push_back(sphere);
 		return &m_SphereGeometries.back();
 	}
 
-	Plane* Scene::AddPlane(const Vector3& origin, const Vector3& normal, unsigned char materialIndex)
+	Plane* Scene::AddPlane(const flyfish::Vector& plane,
+		unsigned char materialIndex)
 	{
-		Plane p;
-		p.origin = origin;
-		p.normal = normal;
-		p.materialIndex = materialIndex;
+		Plane geometry{};
+		geometry.origin = plane;
+		geometry.materialIndex = materialIndex;
 
-		m_PlaneGeometries.emplace_back(p);
+		m_PlaneGeometries.push_back(geometry);
 		return &m_PlaneGeometries.back();
 	}
 
@@ -153,11 +154,13 @@ namespace dae {
 		const unsigned char matId_SolidColor_Green = AddMaterial(new Material_SolidColor(colors::Green));
 		const unsigned char matId_SolidColor_Yellow = AddMaterial(new Material_SolidColor(colors::Yellow));
 
-		AddPlane(Vector3{ 0.f, 0.f, 10.f }, Vector3{ 0.f, 0.f, -1.f }, matId_SolidColor_Red);
-		AddPlane(Vector3{ 0.f, 0.f, 0.f }, Vector3{ 0.f, 1.f, 0.f }, matId_SolidColor_Blue);
-		AddPlane(Vector3{ 0.f, 10.f, 0.f }, Vector3{ 0.f, -1.f, 0.f }, matId_SolidColor_Green);
-		AddPlane(Vector3{ 5.f, 0.f, 0.f }, Vector3{ -1.f, 0.f, 0.f }, matId_SolidColor_Yellow);
-		AddPlane(Vector3{ -5.f, 0.f, 0.f }, Vector3{ 1.f, 0.f, 0.f }, matId_SolidColor_Yellow);
+		using flyfish::Vector;
+
+		AddPlane(Vector::Plane(0.f, 0.f, -1.f, 10.f), matId_SolidColor_Red);
+		AddPlane(Vector::Plane(0.f, 1.f, 0.f, 0.f), matId_SolidColor_Blue);
+		AddPlane(Vector::Plane(0.f, -1.f, 0.f, 10.f), matId_SolidColor_Green);
+		AddPlane(Vector::Plane(-1.f, 0.f, 0.f, 5.f), matId_SolidColor_Yellow);
+		AddPlane(Vector::Plane(1.f, 0.f, 0.f, 5.f), matId_SolidColor_Yellow);
 	}
 	void Scene_Plane::Update(Timer* pTimer)
 	{
@@ -179,11 +182,11 @@ namespace dae {
 		const unsigned char matId_SolidColor_Yellow = AddMaterial(new Material_SolidColor(colors::Yellow)); 
 		const unsigned char matId_SolidColor_Purple = AddMaterial(new Material_SolidColor(ColorRGB{ 0.7f, 0.2f, 0.9f }));
 
-		AddSphere(Vector3{ -2.4f, 1.8f, -2.f }, 2.35f, matId_SolidColor_Red);
-		AddSphere(Vector3{ -3.65f, 6.3f, 1.5f }, 2.f, matId_SolidColor_Blue);
-		AddSphere(Vector3{ -1.65f, 4.3f, -1.f }, 0.5f, matId_SolidColor_Green);
-		AddSphere(Vector3{ 2.66f, 5.28f, 10.f }, 5.f, matId_SolidColor_Yellow);
-		AddSphere(Vector3{ 5.06f, -5.15f, 30.f }, 1.5f, matId_SolidColor_Purple);
+		AddSphere(flyfish::TriVector::Point( -2.4f, 1.8f, -2.f ), 2.35f, matId_SolidColor_Red);
+		AddSphere(flyfish::TriVector::Point( -3.65f, 6.3f, 1.5f ), 2.f, matId_SolidColor_Blue);
+		AddSphere(flyfish::TriVector::Point( -1.65f, 4.3f, -1.f ), 0.5f, matId_SolidColor_Green);
+		AddSphere(flyfish::TriVector::Point( 2.66f, 5.28f, 10.f ), 5.f, matId_SolidColor_Yellow);
+		AddSphere(flyfish::TriVector::Point( 5.06f, -5.15f, 30.f ), 1.5f, matId_SolidColor_Purple);
 	}
 	void Scene_Sphere::Update(Timer* pTimer)
 	{
@@ -203,18 +206,18 @@ namespace dae {
 		const auto blue = AddMaterial(new Material_SolidColor(colors::Blue));
 
 		const Triangle baseTriangle{
-			Vector3{ -.75f, 1.5f, 0.f },
-			Vector3{ .75f, 0.f, 0.f },
-			Vector3{ -.75f, 0.f, 0.f }
+			flyfish::TriVector::Point(-0.75f, 1.5f, 0.f),
+			flyfish::TriVector::Point(0.75f, 0.f, 0.f),
+			flyfish::TriVector::Point(-0.75f, 0.f, 0.f)
 		};
 
-		const auto addTriangle = [&](float x, unsigned char material, TriangleCullMode cullMode)
+		const auto addTriangle = [&](float x, unsigned char material,
+			TriangleCullMode cullMode)
 			{
 				auto* mesh = AddTriangleMesh(cullMode, material);
-				mesh->AppendTriangle(baseTriangle, true);
-				mesh->Translate({ x, 2.25f, 0.f });
-				mesh->UpdateAABB();
-				mesh->UpdateTransforms();
+				mesh->AppendTriangle(baseTriangle);
+				mesh->transform = flyfish::Motor::Translation(x, 2.25f, 0.f);
+				mesh->Rebuild();
 			};
 
 		addTriangle(-1.75f, red, TriangleCullMode::NoCulling);
@@ -225,13 +228,6 @@ namespace dae {
 	void Scene_Triangle::Update(Timer* pTimer)
 	{
 		Scene::Update(pTimer);
-
-		const float yawAngle = pTimer->GetTotal() * 0.75f;
-		for (auto& mesh : m_TriangleMeshGeometries)
-		{
-			mesh.RotateY(yawAngle);
-			mesh.UpdateTransforms();
-		}
 	}
 #pragma endregion
 
@@ -247,24 +243,20 @@ namespace dae {
 		const auto white = AddMaterial(new Material_SolidColor(colors::White));
 
 		m_BunnyMesh = AddTriangleMesh(TriangleCullMode::NoCulling, white);
-		Utils::ParseOBJ("Resources/lowpoly_bunny.obj",
+
+		if (!Utils::ParseOBJ("Resources/lowpoly_bunny.obj",
 			m_BunnyMesh->positions,
-			m_BunnyMesh->normals,
-			m_BunnyMesh->indices);
+			m_BunnyMesh->indices))
+		{
+			throw std::runtime_error("Failed to load bunny mesh");
+		}
 
-		m_BunnyMesh->Scale({ 2.f, 2.f, 2.f });
-		m_BunnyMesh->Translate({ 0.f,0.f,0.f });
-
-		m_BunnyMesh->UpdateAABB();
-		m_BunnyMesh->UpdateTransforms();
+		m_BunnyMesh->uniformScale = 2.f;
+		m_BunnyMesh->Rebuild();
 	}
 	void Scene_Bunny::Update(Timer* pTimer)
 	{
 		Scene::Update(pTimer);
-
-		const auto yawAngle = (cos(pTimer->GetTotal()) + 1.f) / 2.f * PI_2;
-		m_BunnyMesh->RotateY(yawAngle);
-		m_BunnyMesh->UpdateTransforms();
 	}
 #pragma endregion
 }

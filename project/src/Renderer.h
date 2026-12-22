@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <vector>
+#include <flyfish/FlyFish.h>
 
 struct SDL_Window;
 struct SDL_Surface;
@@ -30,7 +31,12 @@ namespace dae
 		Renderer& operator=(Renderer&&) noexcept = delete;
 
 		void Render(Scene* pScene) const;
-		void RenderPixel(const Scene* pScene, uint32_t pixelIndex, float fov, float aspectRatio, const Matrix& cameraToWorld, const Vector3& cameraOrigin) const;
+		void RenderPixel(
+			const Scene* pScene, uint32_t pixelIndex, float fov, float aspectRatio,
+			const flyfish::TriVector& rayOrigin,
+			const flyfish::TriVector& right,
+			const flyfish::TriVector& up,
+			const flyfish::TriVector& forward) const;
 		bool SaveBufferToImage() const;
 		LightingMode GetLightingMode() const { return m_CurrentLightingMode; };
 		void ToggleShadows() { m_ShadowsEnabled = !m_ShadowsEnabled; };

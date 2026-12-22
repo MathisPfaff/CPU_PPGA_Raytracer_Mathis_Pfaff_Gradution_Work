@@ -46,6 +46,7 @@ namespace dae
 	};
 #pragma endregion
 
+#if 0 // Temporarily disabled: hit-record normals are now PPGA directions.
 #pragma region Material LAMBERT
 	//LAMBERT
 	//=======
@@ -139,4 +140,5 @@ namespace dae
 		float m_Roughness{ 0.1f }; // [1.0 > 0.0] >> [ROUGH > SMOOTH]
 	};
 #pragma endregion
+#endif
 }

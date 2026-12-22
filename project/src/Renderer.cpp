@@ -39,6 +39,18 @@ void Renderer::Render(Scene* pScene) const
 	Camera& camera = pScene->GetCamera();
 	const Matrix& cameraToWorld = camera.CalculateCameraToWorld();
 
+	const auto rayOrigin = flyfish::TriVector::Point(
+		camera.origin.x, camera.origin.y, camera.origin.z);
+
+	const auto right = flyfish::TriVector::Direction(
+		camera.right.x, camera.right.y, camera.right.z);
+
+	const auto up = flyfish::TriVector::Direction(
+		camera.up.x, camera.up.y, camera.up.z);
+
+	const auto forward = flyfish::TriVector::Direction(
+		camera.forward.x, camera.forward.y, camera.forward.z);
+
 	const float aspectRatio = static_cast<float>(m_Width) / static_cast<float>(m_Height);
 
 	const float fov = tan(camera.fovAngle * TO_RADIANS / 2);
@@ -49,16 +61,16 @@ void Renderer::Render(Scene* pScene) const
 		std::execution::par,
 		m_PixelIndices.begin(),
 		m_PixelIndices.end(),
-		[&](uint32_t i)
+		[&](uint32_t pixelIndex)
 		{
-			RenderPixel(pScene, i, fov, aspectRatio, cameraToWorld, camera.origin);
+			RenderPixel(pScene, pixelIndex, fov, aspectRatio, rayOrigin, right, up, forward);
 		});
 #else
 	//Synchronous logic (no threading)
 	const uint32_t amountOfPixels{ uint32_t(m_Width * m_Height) };
 	for (int pixelIndex{}; pixelIndex < amountOfPixels; ++pixelIndex)
 	{
-		RenderPixel(pScene, pixelIndex, fov, aspectRatio, cameraToWorld, camera.origin);
+		RenderPixel(pScene, pixelIndex, fov, aspectRatio, rayOrigin, right, up, forward);
 	}
 #endif
 
@@ -67,23 +79,28 @@ void Renderer::Render(Scene* pScene) const
 	SDL_UpdateWindowSurface(m_pWindow);
 }
 
-void Renderer::RenderPixel(const Scene* pScene, uint32_t pixelIndex, float fov, float aspectRatio, const Matrix& cameraToWorld, const Vector3& cameraOrigin) const
+void Renderer::RenderPixel(const Scene* pScene, uint32_t pixelIndex, float fov, float aspectRatio,
+	const flyfish::TriVector& rayOrigin,
+	const flyfish::TriVector& right,
+	const flyfish::TriVector& up,
+	const flyfish::TriVector& forward) const
 {
 	const auto& materials = pScene->GetMaterials();
 	const auto& lights = pScene->GetLights();
 
 	const uint32_t px{ pixelIndex % m_Width }, py{ pixelIndex / m_Width };
 
-	Vector3 rayDirection{ 0,0,1.f };
-	rayDirection.x = ((2 * ((px + 0.5f) / m_Width)) - 1) * aspectRatio * fov;
-	rayDirection.y = (1 - 2 * ((py + 0.5f) / m_Height)) * fov;
+	const float x = (2.f * ((px + 0.5f) / m_Width) - 1.f)
+		* aspectRatio * fov;
+	const float y = (1.f - 2.f * ((py + 0.5f) / m_Height))
+		* fov;
 
-	rayDirection = cameraToWorld.TransformVector(rayDirection);
-	rayDirection.Normalize();
+	const auto direction = right * x + up * y + forward;
+	const auto unitDirection = direction / direction.VNorm();
+
+	Ray viewRay{ rayOrigin, unitDirection };
 
 	ColorRGB finalColor{};
-
-	Ray viewRay{ cameraOrigin, rayDirection };
 
 	HitRecord closestHit{};
 	pScene->GetClosestHit(viewRay, closestHit);

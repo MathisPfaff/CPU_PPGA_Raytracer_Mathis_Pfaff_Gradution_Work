@@ -13,123 +13,66 @@ namespace dae
 		//SPHERE HIT-TESTS
 		inline bool HitTest_Sphere(const Sphere& sphere, const Ray& ray, HitRecord& hitRecord, bool ignoreHitRecord = false)
 		{
-			using flyfish::BiVector;
-			using flyfish::TriVector;
-			using flyfish::Vector;
+			const auto& origin = ray.origin;
+			const auto direction = ray.Direction();
+			const auto& center = sphere.origin;
 
-			const auto miss = [&]() {
-				if (!ignoreHitRecord)
-					hitRecord.didHit = false;
+			if (!(sphere.radius > 0.f) || !std::isfinite(sphere.radius))
 				return false;
-				};
 
-			// Preconditions: finite inputs, positive radius, nonzero direction.
-			if (!(sphere.radius > 0.0f) || !std::isfinite(sphere.radius))
-				return miss();
+			const float speed = ray.line.Norm();
+			if (!(speed > 0.f) || !std::isfinite(speed))
+				return false;
 
-			const TriVector origin = TriVector::Point(
-				ray.origin.x, ray.origin.y, ray.origin.z);
-
-			const TriVector direction = TriVector::Direction(
-				ray.direction.x, ray.direction.y, ray.direction.z);
-
-			const TriVector center = TriVector::Point(
-				sphere.origin.x, sphere.origin.y, sphere.origin.z);
-
-			const BiVector unnormalizedLine =
-				BiVector::LineFromPoints(origin, direction);
-
-			const float speed = unnormalizedLine.Norm();
-			if (!(speed > 0.0f) || !std::isfinite(speed))
-				return miss();
-
-			const BiVector line = unnormalizedLine / speed;
-
-			// Plane through the center, perpendicular to the line.
-			const Vector perpendicularPlane = line | center;
-
-			// Meet the line with that plane to obtain the closest point.
-			const TriVector homogeneousFoot = line ^ perpendicularPlane;
+			const auto line = ray.line / speed;
+			const auto perpendicularPlane = line | center;
+			const auto homogeneousFoot = line ^ perpendicularPlane;
 			const float weight = homogeneousFoot.e123();
 
-			if (weight == 0.0f || !std::isfinite(weight))
-				return miss();
+			if (weight == 0.f || !std::isfinite(weight))
+				return false;
 
-			const TriVector foot = homogeneousFoot / weight;
-
-			// The difference between normalized points is an ideal point.
+			const auto foot = homogeneousFoot / weight;
 			const float distanceToLine = (foot - center).VNorm();
 			const float halfChordSquared =
 				sphere.radius * sphere.radius - distanceToLine * distanceToLine;
 
-			if (!std::isfinite(halfChordSquared) || halfChordSquared < 0.0f)
-				return miss();
+			if (!std::isfinite(halfChordSquared) || halfChordSquared < 0.f)
+				return false;
 
-			const TriVector originToFoot = foot - origin;
-
-			// Signed distance from the origin to the closest point, measured
-			// along the normalized ray direction.
+			const auto originToFoot = foot - origin;
 			const float along =
-				(originToFoot.e032() * ray.direction.x +
-					originToFoot.e013() * ray.direction.y +
-					originToFoot.e021() * ray.direction.z) / speed;
+				(originToFoot.e032() * direction.e032() +
+					originToFoot.e013() * direction.e013() +
+					originToFoot.e021() * direction.e021()) / speed;
 
 			const float halfChord = std::sqrt(halfChordSquared);
-
-			// Divide by speed because ray.direction need not be unit length.
 			float t = (along - halfChord) / speed;
+
 			if (!std::isfinite(t) || t < ray.min || t >= ray.max)
 			{
 				t = (along + halfChord) / speed;
 				if (!std::isfinite(t) || t < ray.min || t >= ray.max)
-					return miss();
+					return false;
 			}
 
 			if (!ignoreHitRecord)
 			{
+				const auto point = origin + direction * t;
+				const auto normal = point - center;
+				const float normalLength = normal.VNorm();
+
+				if (!(normalLength > 0.f) || !std::isfinite(normalLength))
+					return false;
+
 				hitRecord.didHit = true;
 				hitRecord.t = t;
-				hitRecord.origin = ray.origin + ray.direction * t;
-				hitRecord.normal = (hitRecord.origin - sphere.origin).Normalized();
+				hitRecord.origin = point;
+				hitRecord.normal = normal / normalLength;
 				hitRecord.materialIndex = sphere.materialIndex;
 			}
 
 			return true;
-
-			//Vector3 vectorL = sphere.origin - ray.origin;
-			//
-			//float od2 = dae::Square(Vector3::Reject(vectorL, ray.direction).Magnitude());
-			//
-			//
-			//if (od2 > dae::Square(sphere.radius))
-			//{
-			//	if (!ignoreHitRecord) hitRecord.didHit = false;
-			//}
-			//else
-			//{
-			//	float t = Vector3::Dot(vectorL, ray.direction) - sqrt(dae::Square(sphere.radius) - od2);
-			//	
-			//	if (t < ray.min || t >= ray.max)
-			//	{
-			//		if (!ignoreHitRecord) hitRecord.didHit = false;
-			//	}
-			//	else
-			//	{
-			//		if (!ignoreHitRecord)
-			//		{
-			//			hitRecord.didHit = true;
-			//			hitRecord.t = t;
-			//			hitRecord.origin = ray.origin + ray.direction * hitRecord.t;
-			//			hitRecord.normal = (hitRecord.origin - sphere.origin).Normalized();
-			//			hitRecord.materialIndex = sphere.materialIndex;
-			//		}
-			//
-			//		return true;
-			//	}
-			//	
-			//}
-			//
-			//return false;
 		}
 
 		inline bool HitTest_Sphere(const Sphere& sphere, const Ray& ray)
@@ -142,78 +85,33 @@ namespace dae
 		//PLANE HIT-TESTS
 		inline bool HitTest_Plane(const Plane& plane, const Ray& ray, HitRecord& hitRecord, bool ignoreHitRecord = false)
 		{
-			const flyfish::TriVector rayOrigin = flyfish::TriVector::Point(
-				ray.origin.x, ray.origin.y, ray.origin.z);
-
-			const flyfish::TriVector rayDirection = flyfish::TriVector::Direction(
-				ray.direction.x, ray.direction.y, ray.direction.z);
-
-			const flyfish::BiVector rayLine =
-				flyfish::BiVector::LineFromPoints(rayOrigin, rayDirection);
-
-			// Plane equation: normal . position + offset = 0.
-			const float offset = -Vector3::Dot(plane.normal, plane.origin);
-			const flyfish::Vector pgaPlane = flyfish::Vector::Plane(
-				plane.normal.x, plane.normal.y, plane.normal.z, offset);
-
-			// The meet is a homogeneous point.
-			const flyfish::TriVector intersection = rayLine ^ pgaPlane;
+			const auto intersection = ray.line ^ plane.origin;
 			const float weight = intersection.e123();
 
-			// Parallel rays and rays lying in the plane have no unique intersection.
-			if (weight == 0.0f || !std::isfinite(weight))
-			{
-				if (!ignoreHitRecord) hitRecord.didHit = false;
+			if (weight == 0.f || !std::isfinite(weight))
 				return false;
-			}
 
-			// Recover the original ray parameter, including for non-unit directions.
-			const float t = -(pgaPlane ^ rayOrigin).e0123() / weight;
-
+			const float t = -(plane.origin ^ ray.origin).e0123() / weight;
 			if (!std::isfinite(t) || t < ray.min || t >= ray.max)
-			{
-				if (!ignoreHitRecord) hitRecord.didHit = false;
 				return false;
-			}
 
 			if (!ignoreHitRecord)
 			{
+				const auto point = intersection / weight;
+				if (!std::isfinite(point.e032()) ||
+					!std::isfinite(point.e013()) ||
+					!std::isfinite(point.e021()))
+					return false;
+
 				hitRecord.didHit = true;
 				hitRecord.t = t;
-				hitRecord.origin = Vector3{
-					intersection.e032() / weight,
-					intersection.e013() / weight,
-					intersection.e021() / weight
-				};
-				hitRecord.normal = plane.normal;
+				hitRecord.origin = point;
+				hitRecord.normal = flyfish::TriVector::Direction(
+					plane.origin.e1(), plane.origin.e2(), plane.origin.e3());
 				hitRecord.materialIndex = plane.materialIndex;
 			}
 
 			return true;
-
-			//Vector3 Vectorl = plane.origin - ray.origin;
-			//
-			//float t = Vector3::Dot(Vectorl, plane.normal) / Vector3::Dot(ray.direction, plane.normal);
-			//
-			//if(t < ray.min || t >= ray.max)
-			//{
-			//	if (!ignoreHitRecord) hitRecord.didHit = false;
-			//}
-			//else
-			//{
-			//	if (!ignoreHitRecord)
-			//	{
-			//		hitRecord.didHit = true;
-			//		hitRecord.t = t;
-			//		hitRecord.origin = ray.origin + ray.direction * t;
-			//		hitRecord.normal = plane.normal;
-			//		hitRecord.materialIndex = plane.materialIndex;
-			//	}
-			//
-			//	return true;
-			//}
-			//
-			//return false;
 		}
 
 		inline bool HitTest_Plane(const Plane& plane, const Ray& ray)
@@ -226,119 +124,55 @@ namespace dae
 		//TRIANGLE HIT-TESTS
 		inline bool HitTest_Triangle(const Triangle& triangle, const Ray& ray, HitRecord& hitRecord, bool ignoreHitRecord = false)
 		{
-			const auto rayOrigin = flyfish::TriVector::Point(ray.origin.x, ray.origin.y, ray.origin.z);
-			const auto rayDirection = flyfish::TriVector::Direction(ray.direction.x, ray.direction.y, ray.direction.z);
-			const auto rayLine = flyfish::BiVector::LineFromPoints(rayOrigin, rayDirection);
+			const float s0 = (ray.line ^ triangle.edge0).e0123();
+			const float s1 = (ray.line ^ triangle.edge1).e0123();
 
-			const auto v0 = flyfish::TriVector::Point(triangle.v0.x, triangle.v0.y, triangle.v0.z);
-			const auto v1 = flyfish::TriVector::Point(triangle.v1.x, triangle.v1.y, triangle.v1.z);
-			const auto v2 = flyfish::TriVector::Point(triangle.v2.x, triangle.v2.y, triangle.v2.z);
-
-			const float s0 = (rayLine ^ flyfish::BiVector::LineFromPoints(v0, v1)).e0123();
-			const float s1 = (rayLine ^ flyfish::BiVector::LineFromPoints(v1, v2)).e0123();
-
-			if ((s0 < 0 && s1 > 0) || (s0 > 0 && s1 < 0)) 
+			if (!std::isfinite(s0) || !std::isfinite(s1))
 				return false;
 
-			const float s2 = (rayLine ^ flyfish::BiVector::LineFromPoints(v2, v0)).e0123();
-
-			if ((s2 < 0 && (s0 > 0 || s1 > 0)) ||
-				(s2 > 0 && (s0 < 0 || s1 < 0)))
+			if ((s0 < 0.f && s1 > 0.f) || (s0 > 0.f && s1 < 0.f))
 				return false;
 
-			// Reject invalid side tests and degenerate triangles.
-			if (!std::isfinite(s0) || !std::isfinite(s1) || !std::isfinite(s2))
+			const float s2 = (ray.line ^ triangle.edge2).e0123();
+
+			if (!std::isfinite(s2))
 				return false;
 
-			const auto trianglePlane = flyfish::BiVector::LineFromPoints(v0, v1) & v2;
-			const float planeNorm = trianglePlane.Norm();
-			if (!(planeNorm > 0.0f) || !std::isfinite(planeNorm))
+			if ((s2 < 0.f && (s0 > 0.f || s1 > 0.f)) ||
+				(s2 > 0.f && (s0 < 0.f || s1 < 0.f)))
 				return false;
 
-			// Construct the plane using the stored normal, as the old LA test did.
-			const auto normalPlane = flyfish::Vector::Plane(
-				triangle.normal.x, triangle.normal.y, triangle.normal.z, 0.0f);
-
-			const float offset = -(normalPlane ^ v0).e0123();
-			const auto pgaPlane = flyfish::Vector::Plane(
-				triangle.normal.x, triangle.normal.y, triangle.normal.z, offset);
-
-			const auto intersection = rayLine ^ pgaPlane;
+			const auto intersection = ray.line ^ triangle.plane;
 			const float weight = intersection.e123();
 
-			if (!std::isfinite(weight) || AreEqual(weight, 0.0f))
+			if (!std::isfinite(weight) || AreEqual(weight, 0.f))
 				return false;
 
-			if (triangle.cullMode == TriangleCullMode::BackFaceCulling && weight > 0)
+			if (triangle.cullMode == TriangleCullMode::BackFaceCulling && weight > 0.f)
 				return false;
-			if (triangle.cullMode == TriangleCullMode::FrontFaceCulling && weight < 0)
+			if (triangle.cullMode == TriangleCullMode::FrontFaceCulling && weight < 0.f)
 				return false;
 
-			const float t = -(pgaPlane ^ rayOrigin).e0123() / weight;
+			const float t = -(triangle.plane ^ ray.origin).e0123() / weight;
 			if (!std::isfinite(t) || t < ray.min || t >= ray.max)
 				return false;
 
-			if (ignoreHitRecord)
-				return true;
+			if (!ignoreHitRecord)
+			{
+				const auto point = intersection / weight;
+				if (!std::isfinite(point.e032()) ||
+					!std::isfinite(point.e013()) ||
+					!std::isfinite(point.e021()))
+					return false;
 
-			const Vector3 hitPoint{
-				intersection.e032() / weight,
-				intersection.e013() / weight,
-				intersection.e021() / weight
-			};
+				hitRecord.didHit = true;
+				hitRecord.t = t;
+				hitRecord.origin = point;
+				hitRecord.normal = triangle.normal;
+				hitRecord.materialIndex = triangle.materialIndex;
+			}
 
-			if (!std::isfinite(hitPoint.x) ||
-				!std::isfinite(hitPoint.y) ||
-				!std::isfinite(hitPoint.z))
-				return false;
-
-			hitRecord.didHit = true;
-			hitRecord.t = t;
-			hitRecord.materialIndex = triangle.materialIndex;
-			hitRecord.origin = hitPoint;
-			hitRecord.normal = triangle.normal;
 			return true;
-
-			//const float dot{ Vector3::Dot(triangle.normal, ray.direction) };
-			//
-			//if (triangle.cullMode == TriangleCullMode::BackFaceCulling && dot > 0) return false;
-			//if (triangle.cullMode == TriangleCullMode::FrontFaceCulling && dot < 0) return false;
-			//if (AreEqual(dot, 0)) return false;
-			//
-			//const Vector3& l{ triangle.v0 - ray.origin };
-			//const float t{ Vector3::Dot(l, triangle.normal) / dot };
-			//if (t < ray.min || t > ray.max) return false;
-			//
-			//const Vector3& hitPoint = ray.origin + ray.direction * t;
-			//
-			//Vector3 e{ triangle.v1 - triangle.v0 };
-			//Vector3 p{ hitPoint - triangle.v0 };
-			//if (Vector3::Dot(Vector3::Cross(e, p), triangle.normal) < 0)
-			//{
-			//	return false;
-			//}
-			//
-			//e = triangle.v2 - triangle.v1;
-			//p = hitPoint - triangle.v1;
-			//if (Vector3::Dot(Vector3::Cross(e, p), triangle.normal) < 0)
-			//{
-			//	return false;
-			//}
-			//
-			//e = triangle.v0 - triangle.v2;
-			//p = hitPoint - triangle.v2;
-			//if (Vector3::Dot(Vector3::Cross(e, p), triangle.normal) < 0)
-			//{
-			//	return false;
-			//}
-			//
-			//hitRecord.didHit = true;
-			//hitRecord.t = t;
-			//hitRecord.materialIndex = triangle.materialIndex;
-			//hitRecord.origin = ray.origin + ray.direction * t;
-			//hitRecord.normal = triangle.normal;
-			//
-			//return true;
 		}
 
 		inline bool HitTest_Triangle(const Triangle& triangle, const Ray& ray)
@@ -355,10 +189,10 @@ namespace dae
 
 			for (int axis = 0; axis < 3; ++axis)
 			{
-				const float origin = ray.origin[axis];
-				const float direction = ray.direction[axis];
-				const float boxMin = mesh.transformedMinAABB[axis];
-				const float boxMax = mesh.transformedMaxAABB[axis];
+				const float origin = ray.origin[axis]; 
+				const float direction = ray.line[axis + 3];
+				const float boxMin = mesh.worldBounds.min[axis];
+				const float boxMax = mesh.worldBounds.max[axis];
 
 				if (direction == 0.0f)
 				{
@@ -388,19 +222,11 @@ namespace dae
 			if (mesh.useAABB && !SlabTest_TriangleMesh(mesh, ray))
 				return false;
 
-			Triangle triangle{};
-			triangle.cullMode = mesh.cullMode;
-
 			HitRecord closest{};
 			bool found = false;
 
-			for (size_t idx = 0; idx < mesh.indices.size(); idx += 3)
+			for (const Triangle& triangle : mesh.triangles)
 			{
-				triangle.v0 = mesh.transformedPositions[mesh.indices[idx]];
-				triangle.v1 = mesh.transformedPositions[mesh.indices[idx + 1]];
-				triangle.v2 = mesh.transformedPositions[mesh.indices[idx + 2]];
-				triangle.normal = mesh.transformedNormals[idx / 3];
-
 				HitRecord candidate{};
 				if (!HitTest_Triangle(triangle, ray, candidate, ignoreHitRecord))
 					continue;
@@ -451,71 +277,62 @@ namespace dae
 		//Just parses vertices and indices
 #pragma warning(push)
 #pragma warning(disable : 4505) //Warning unreferenced local function
-		static bool ParseOBJ(const std::string& filename, std::vector<Vector3>& positions, std::vector<Vector3>& normals, std::vector<int>& indices)
+		static bool ParseOBJ(const std::string& filename,
+			std::vector<flyfish::TriVector>& positions,
+			std::vector<int>& indices)
 		{
 			std::ifstream file(filename);
 			if (!file)
 				return false;
 
-			std::string sCommand;
-			// start a while iteration ending when the end of file is reached (ios::eof)
-			while (!file.eof())
+			std::vector<flyfish::TriVector> loadedPositions;
+			std::vector<int> loadedIndices;
+			std::string line;
+
+			while (std::getline(file, line))
 			{
-				//read the first word of the string, use the >> operator (istream::operator>>) 
-				file >> sCommand;
-				//use conditional statements to process the different commands	
-				if (sCommand == "#")
-				{
-					// Ignore Comment
-				}
-				else if (sCommand == "v")
-				{
-					//Vertex
-					float x, y, z;
-					file >> x >> y >> z;
-					positions.push_back({ x, y, z });
-				}
-				else if (sCommand == "f")
-				{
-					float i0, i1, i2;
-					file >> i0 >> i1 >> i2;
+				std::istringstream input(line);
+				std::string command;
+				input >> command;
 
-					indices.push_back((int)i0 - 1);
-					indices.push_back((int)i1 - 1);
-					indices.push_back((int)i2 - 1);
-				}
-				//read till end of line and ignore all remaining chars
-				file.ignore(1000, '\n');
+				if (command == "v")
+				{
+					float x{}, y{}, z{};
+					if (!(input >> x >> y >> z) ||
+						!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z))
+						return false;
 
-				if (file.eof())
-					break;
+					loadedPositions.push_back(flyfish::TriVector::Point(x, y, z));
+				}
+				else if (command == "f")
+				{
+					int i0{}, i1{}, i2{};
+					std::string extra;
+
+					if (!(input >> i0 >> i1 >> i2) ||
+						i0 <= 0 || i1 <= 0 || i2 <= 0)
+						return false;
+
+					if ((input >> extra) && extra[0] != '#')
+						return false;
+
+					loadedIndices.push_back(i0 - 1);
+					loadedIndices.push_back(i1 - 1);
+					loadedIndices.push_back(i2 - 1);
+				}
 			}
 
-			//Precompute normals
-			for (uint64_t index = 0; index < indices.size(); index += 3)
+			if (file.bad() || loadedPositions.empty() || loadedIndices.empty())
+				return false;
+
+			for (const int index : loadedIndices)
 			{
-				uint32_t i0 = indices[index];
-				uint32_t i1 = indices[index + 1];
-				uint32_t i2 = indices[index + 2];
-
-				Vector3 edgeV0V1 = positions[i1] - positions[i0];
-				Vector3 edgeV0V2 = positions[i2] - positions[i0];
-				Vector3 normal = Vector3::Cross(edgeV0V1, edgeV0V2);
-
-				if (std::isnan(normal.x))
-				{
-					int k = 0;
-				}
-
-				normal.Normalize();
-				if (std::isnan(normal.x))
-				{
-					int k = 0;
-				}
-
-				normals.push_back(normal);
+				if (static_cast<size_t>(index) >= loadedPositions.size())
+					return false;
 			}
 
+			positions = std::move(loadedPositions);
+			indices = std::move(loadedIndices);
 			return true;
 		}
 #pragma warning(pop)

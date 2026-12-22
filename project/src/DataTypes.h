@@ -1,14 +1,19 @@
 #pragma once
 #include <stdexcept>
 #include <vector>
+#include <algorithm>
+#include <cmath>
+#include <utility>
+#include <climits>
 #include "Math.h"
+#include <flyfish/FlyFish.h>
 
 namespace dae
 {
 #pragma region GEOMETRY
 	struct Sphere final
 	{
-		Vector3 origin{};
+		flyfish::TriVector origin{};
 		float radius{};
 
 		unsigned char materialIndex{ 0 };
@@ -16,8 +21,7 @@ namespace dae
 
 	struct Plane final
 	{
-		Vector3 origin{};
-		Vector3 normal{};
+		flyfish::Vector origin{};
 
 		unsigned char materialIndex{ 0 };
 	};
@@ -31,201 +35,159 @@ namespace dae
 
 	struct Triangle final
 	{
-		Triangle() = default;
-		Triangle(const Vector3& _v0, const Vector3& _v1, const Vector3& _v2, const Vector3& _normal) :
-			v0{ _v0 }, v1{ _v1 }, v2{ _v2 }, normal{ _normal.Normalized() } {}
+		flyfish::TriVector v0{};
+		flyfish::TriVector v1{};
+		flyfish::TriVector v2{};
 
-		Triangle(const Vector3& _v0, const Vector3& _v1, const Vector3& _v2) :
-			v0{ _v0 }, v1{ _v1 }, v2{ _v2 }
-		{
-			const Vector3 edgeV0V1 = v1 - v0;
-			const Vector3 edgeV0V2 = v2 - v0;
-			normal = Vector3::Cross(edgeV0V1, edgeV0V2).Normalized();
-		}
+		flyfish::BiVector edge0{};
+		flyfish::BiVector edge1{};
+		flyfish::BiVector edge2{};
+		flyfish::Vector plane{};
+		flyfish::TriVector normal{};
 
-		Vector3 v0{};
-		Vector3 v1{};
-		Vector3 v2{};
-
-		Vector3 normal{};
-
-		TriangleCullMode cullMode{};
+		TriangleCullMode cullMode{ TriangleCullMode::NoCulling };
 		unsigned char materialIndex{};
+
+		void Build()
+		{
+			edge0 = flyfish::BiVector::LineFromPoints(v0, v1);
+			edge1 = flyfish::BiVector::LineFromPoints(v1, v2);
+			edge2 = flyfish::BiVector::LineFromPoints(v2, v0);
+
+			const auto unnormalizedPlane = -(edge0 & v2);
+			const float length = unnormalizedPlane.Norm();
+
+			if (!(length > 0.f) || !std::isfinite(length))
+				throw std::invalid_argument("Mesh contains a degenerate triangle");
+
+			plane = unnormalizedPlane / length;
+			normal = flyfish::TriVector::Direction(
+				plane.e1(), plane.e2(), plane.e3());
+		}
+	};
+
+	struct AABB final
+	{
+		flyfish::TriVector min{};
+		flyfish::TriVector max{};
 	};
 
 	struct TriangleMesh final
 	{
-		TriangleMesh() = default;
-		TriangleMesh(const std::vector<Vector3>& _positions, const std::vector<int>& _indices, TriangleCullMode _cullMode) :
-			positions(_positions), indices(_indices), cullMode(_cullMode)
+		void Rebuild()
 		{
-			//Calculate Normals
-			CalculateNormals();
+			if (positions.empty() || indices.empty() || indices.size() % 3 != 0)
+				throw std::invalid_argument("Mesh must contain indexed triangles");
 
-			//Update Transforms
-			UpdateAABB();
-			UpdateTransforms();
+			if (!(uniformScale > 0.f) || !std::isfinite(uniformScale))
+				throw std::invalid_argument("Mesh scale must be positive and finite");
+
+			// transform must be a finite, invertible rigid motor.
+			const auto inverse = ~transform;
+
+			std::vector<flyfish::TriVector> worldPositions;
+			worldPositions.reserve(positions.size());
+
+			for (const auto& p : positions)
+			{
+				if (p.e123() != 1.f ||
+					!std::isfinite(p.e032()) ||
+					!std::isfinite(p.e013()) ||
+					!std::isfinite(p.e021()))
+					throw std::invalid_argument("Invalid mesh point");
+
+				const auto scaled = flyfish::TriVector::Point(
+					p.e032() * uniformScale,
+					p.e013() * uniformScale,
+					p.e021() * uniformScale);
+
+				const auto world = (transform * scaled * inverse).Grade3();
+				if (!std::isfinite(world.e032()) ||
+					!std::isfinite(world.e013()) ||
+					!std::isfinite(world.e021()) ||
+					!std::isfinite(world.e123()) ||
+					world.e123() == 0.f)
+					throw std::invalid_argument("Invalid transformed mesh point");
+
+				const auto point = world / world.e123();
+				if (!std::isfinite(point.e032()) ||
+					!std::isfinite(point.e013()) ||
+					!std::isfinite(point.e021()))
+					throw std::invalid_argument("Invalid normalized mesh point");
+
+				worldPositions.push_back(point);
+			}
+
+			AABB bounds{ worldPositions.front(), worldPositions.front() };
+			for (const auto& p : worldPositions)
+			{
+				for (int axis = 0; axis < 3; ++axis)
+				{
+					bounds.min[axis] = std::min(bounds.min[axis], p[axis]);
+					bounds.max[axis] = std::max(bounds.max[axis], p[axis]);
+				}
+			}
+
+			std::vector<Triangle> builtTriangles;
+			builtTriangles.reserve(indices.size() / 3);
+
+			for (size_t i = 0; i < indices.size(); i += 3)
+			{
+				for (size_t j = 0; j < 3; ++j)
+				{
+					if (indices[i + j] < 0 ||
+						static_cast<size_t>(indices[i + j]) >= worldPositions.size())
+						throw std::invalid_argument("Mesh index out of range");
+				}
+
+				Triangle triangle{};
+				triangle.v0 = worldPositions[indices[i]];
+				triangle.v1 = worldPositions[indices[i + 1]];
+				triangle.v2 = worldPositions[indices[i + 2]];
+				triangle.cullMode = cullMode;
+				triangle.Build();
+				builtTriangles.push_back(triangle);
+			}
+
+			worldBounds = bounds;
+			triangles = std::move(builtTriangles);
 		}
 
-		TriangleMesh(const std::vector<Vector3>& _positions, const std::vector<int>& _indices, const std::vector<Vector3>& _normals, TriangleCullMode _cullMode) :
-			positions(_positions), indices(_indices), normals(_normals), cullMode(_cullMode)
+		void AppendTriangle(const Triangle& triangle)
 		{
-			UpdateAABB();
-			UpdateTransforms();
-		}
+			if (positions.size() > static_cast<size_t>(INT_MAX) - 3)
+				throw std::overflow_error("Too many mesh vertices");
 
-		std::vector<Vector3> positions{};
-		std::vector<Vector3> normals{};
-		std::vector<int> indices{};
-		unsigned char materialIndex{};
-
-		bool useAABB{ true };
-
-		TriangleCullMode cullMode{ TriangleCullMode::BackFaceCulling };
-
-		Matrix rotationTransform{};
-		Matrix translationTransform{};
-		Matrix scaleTransform{};
-
-		Vector3 minAABB;
-		Vector3 maxAABB;
-
-		Vector3 transformedMinAABB;
-		Vector3 transformedMaxAABB;
-
-		std::vector<Vector3> transformedPositions{};
-		std::vector<Vector3> transformedNormals{};
-
-		void Translate(const Vector3& translation)
-		{
-			translationTransform = Matrix::CreateTranslation(translation);
-		}
-
-		void RotateY(float yaw)
-		{
-			rotationTransform = Matrix::CreateRotationY(yaw);
-		}
-
-		void Scale(const Vector3& scale)
-		{
-			scaleTransform = Matrix::CreateScale(scale);
-		}
-
-		void AppendTriangle(const Triangle& triangle, bool ignoreTransformUpdate = false)
-		{
-			int startIndex = static_cast<int>(positions.size());
+			const int first = static_cast<int>(positions.size());
 
 			positions.push_back(triangle.v0);
 			positions.push_back(triangle.v1);
 			positions.push_back(triangle.v2);
 
-			indices.push_back(startIndex);
-			indices.push_back(++startIndex);
-			indices.push_back(++startIndex);
+			indices.push_back(first);
+			indices.push_back(first + 1);
+			indices.push_back(first + 2);
 
-			normals.push_back(triangle.normal);
-
-			//Not ideal, but making sure all vertices are updated
-			if (!ignoreTransformUpdate)
-				UpdateTransforms();
+			// Existing cached triangles no longer represent the mesh.
+			triangles.clear();
 		}
 
-		void CalculateNormals()
-		{
-			normals.clear();
+		// Local-space geometry.
+		std::vector<flyfish::TriVector> positions{};
+		std::vector<int> indices{};
 
-			for (size_t idx = 0; idx < indices.size(); idx += 3)
-			{
-				const Vector3& v0 = positions[indices[idx]];
-				const Vector3& v1 = positions[indices[idx + 1]];
-				const Vector3& v2 = positions[indices[idx + 2]];
+		// Built from the transformed vertices before rendering.
+		std::vector<Triangle> triangles{};
 
-				const Vector3 normal = Vector3::Cross(v1 - v0, v2 - v0);
-				const float length = normal.Magnitude();
+		AABB localBounds{};
+		AABB worldBounds{};
 
-				if (!(length > 0.0f) || !std::isfinite(length))
-					throw std::invalid_argument("Mesh contains a degenerate triangle");
+		flyfish::Motor transform{ 1.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f };
+		float uniformScale{ 1.f };
 
-				normals.push_back(normal / length);
-			}
-		}
-
-		void UpdateAABB()
-		{
-			if (positions.size() > 0)
-			{
-				minAABB = positions[0];
-				maxAABB = positions[0];
-				for (const auto& p : positions)
-				{
-					minAABB = Vector3::Min(p, minAABB);
-					maxAABB = Vector3::Max(p, maxAABB);
-				}
-			}
-		}
-
-		void UpdateTransformedAABB(const Matrix& finalTransform)
-		{
-			// AABB update: be careful -> transform the 8 vertices of the aabb
-			// and calculate new min and max.
-			Vector3 tMinAABB = finalTransform.TransformPoint(minAABB);
-			Vector3 tMaxAABB = tMinAABB;
-			// (xmax,ymin,zmin)
-			Vector3 tAABB = finalTransform.TransformPoint(maxAABB.x, minAABB.y, minAABB.z);
-			tMinAABB = Vector3::Min(tAABB, tMinAABB);
-			tMaxAABB = Vector3::Max(tAABB, tMaxAABB);
-			// (xmax,ymin,zmax)
-			tAABB = finalTransform.TransformPoint(maxAABB.x, minAABB.y, maxAABB.z);
-			tMinAABB = Vector3::Min(tAABB, tMinAABB);
-			tMaxAABB = Vector3::Max(tAABB, tMaxAABB);
-			// (xmin,ymin,zmax)
-			tAABB = finalTransform.TransformPoint(minAABB.x, minAABB.y, maxAABB.z);
-			tMinAABB = Vector3::Min(tAABB, tMinAABB);
-			tMaxAABB = Vector3::Max(tAABB, tMaxAABB);
-			// (xmin,ymax,zmin)
-			tAABB = finalTransform.TransformPoint(minAABB.x, maxAABB.y, minAABB.z);
-			tMinAABB = Vector3::Min(tAABB, tMinAABB);
-			tMaxAABB = Vector3::Max(tAABB, tMaxAABB);
-			// (xmax,ymax,zmin)
-			tAABB = finalTransform.TransformPoint(maxAABB.x, maxAABB.y, minAABB.z);
-			tMinAABB = Vector3::Min(tAABB, tMinAABB);
-			tMaxAABB = Vector3::Max(tAABB, tMaxAABB);
-			// (xmax, ymax, zmax)
-			tAABB = finalTransform.TransformPoint(maxAABB);
-			tMinAABB = Vector3::Min(tAABB, tMinAABB);
-			tMaxAABB = Vector3::Max(tAABB, tMaxAABB);
-			// (xmin, ymax,zmax)
-			tAABB = finalTransform.TransformPoint(minAABB.x, maxAABB.y, maxAABB.z);
-			tMinAABB = Vector3::Min(tAABB, tMinAABB);
-			tMaxAABB = Vector3::Max(tAABB, tMaxAABB);
-
-			transformedMinAABB = tMinAABB;
-			transformedMaxAABB = tMaxAABB;
-		}
-
-		void UpdateTransforms()
-		{
-			//Calculate Final Transform 
-			//const auto finalTransform = ...
-			const auto finalTransform = rotationTransform * translationTransform * scaleTransform;
-			transformedPositions.resize(positions.size());
-			transformedNormals.resize(normals.size());
-			//Transform Positions (positions > transformedPositions)
-			//...
-			for (int idx{}; idx < positions.size(); ++idx)
-			{
-				transformedPositions[idx] = finalTransform.TransformPoint(positions[idx]);
-
-			}
-			//Transform Normals (normals > transformedNormals)
-			//...
-			for (int idx{}; idx < normals.size(); ++idx)
-			{
-				transformedNormals[idx] = finalTransform.TransformVector(normals[idx].Normalized());
-
-			}
-			UpdateTransformedAABB(finalTransform);
-		}
+		TriangleCullMode cullMode{ TriangleCullMode::BackFaceCulling };
+		unsigned char materialIndex{};
+		bool useAABB{ true };
 	};
 #pragma endregion
 #pragma region LIGHT
@@ -246,19 +208,31 @@ namespace dae
 	};
 #pragma endregion
 #pragma region MISC
-	struct Ray final
+	struct Ray
 	{
-		Vector3 origin{};
-		Vector3 direction{};
+		flyfish::TriVector origin;
+		flyfish::BiVector line;
 
 		float min{ 0.0001f };
 		float max{ FLT_MAX };
+
+		Ray(const flyfish::TriVector& rayOrigin,
+			const flyfish::TriVector& rayDirection)
+			: origin{ rayOrigin },
+			line{ flyfish::BiVector::LineFromPoints(rayOrigin, rayDirection) }
+		{}
+
+		flyfish::TriVector Direction() const
+		{
+			return flyfish::TriVector::Direction(
+				line.e23(), line.e31(), line.e12());
+		}
 	};
 
 	struct HitRecord final
 	{
-		Vector3 origin{};
-		Vector3 normal{};
+		flyfish::TriVector origin{};
+		flyfish::TriVector normal{};
 		float t = FLT_MAX;
 
 		bool didHit{ false };
