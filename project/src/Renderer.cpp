@@ -34,7 +34,7 @@ Renderer::Renderer(SDL_Window * pWindow) :
 	m_pBufferPixels = static_cast<uint32_t*>(m_pBuffer->pixels);
 }
 
-void Renderer::Render(Scene* pScene) const
+void Renderer::Render(Scene* pScene, bool present) const
 {
 	Camera& camera = pScene->GetCamera();
 	const Matrix& cameraToWorld = camera.CalculateCameraToWorld();
@@ -76,7 +76,10 @@ void Renderer::Render(Scene* pScene) const
 
 	//@END
 	//Update SDL Surface
-	SDL_UpdateWindowSurface(m_pWindow);
+	if (present)
+	{
+		SDL_UpdateWindowSurface(m_pWindow);
+	}
 }
 
 void Renderer::RenderPixel(const Scene* pScene, uint32_t pixelIndex, float fov, float aspectRatio,

@@ -30,7 +30,7 @@ namespace dae
 		Renderer& operator=(const Renderer&) = delete;
 		Renderer& operator=(Renderer&&) noexcept = delete;
 
-		void Render(Scene* pScene) const;
+		void Render(Scene* pScene, bool present = true) const;
 		void RenderPixel(
 			const Scene* pScene, uint32_t pixelIndex, float fov, float aspectRatio,
 			const flyfish::TriVector& rayOrigin,

@@ -61,6 +61,19 @@ namespace dae
 		unsigned char AddMaterial(Material* pMaterial);
 	};
 
+	class Scene_File final : public Scene
+	{
+	public:
+		explicit Scene_File(std::string path)
+			: m_Path(std::move(path))
+		{}
+
+		void Initialize() override;
+
+	private:
+		std::string m_Path;
+	};
+
 	//+++++++++++++++++++++++++++++++++++++++++
 	//PLANE Scene
 	class Scene_Plane final : public Scene

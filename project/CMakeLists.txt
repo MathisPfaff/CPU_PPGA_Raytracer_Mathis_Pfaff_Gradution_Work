@@ -9,12 +9,19 @@ set(SOURCES
     "src/Vector2.cpp"
     "src/Vector3.cpp"
     "src/Vector4.cpp"
+    "src/Scene_File.cpp"
 )
 
 # Create the executable
 add_executable(${PROJECT_NAME} ${SOURCES})
 
 target_link_libraries(${PROJECT_NAME} PRIVATE FlyFish::FlyFish)
+
+target_link_libraries(${PROJECT_NAME} PRIVATE nlohmann_json::nlohmann_json)
+
+target_compile_definitions(${PROJECT_NAME} PRIVATE
+    SCENE_RESOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/resources"
+)
 
 # DirectX11
 option(DIRECTX_11_ENABLED "Enable DirectX 11 Support" OFF)
