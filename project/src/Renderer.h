@@ -37,7 +37,7 @@ namespace dae
 			const flyfish::TriVector& right,
 			const flyfish::TriVector& up,
 			const flyfish::TriVector& forward) const;
-		bool SaveBufferToImage() const;
+		bool SaveBufferToImage(const std::string& sceneName) const;
 		LightingMode GetLightingMode() const { return m_CurrentLightingMode; };
 		void ToggleShadows() { m_ShadowsEnabled = !m_ShadowsEnabled; };
 

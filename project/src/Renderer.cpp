@@ -123,7 +123,7 @@ void Renderer::RenderPixel(const Scene* pScene, uint32_t pixelIndex, float fov, 
 
 }
 
-bool Renderer::SaveBufferToImage() const
+bool Renderer::SaveBufferToImage(const std::string& sceneName) const
 {
-	return SDL_SaveBMP(m_pBuffer, "RayTracing_Buffer.bmp");
+	return SDL_SaveBMP(m_pBuffer, ("PPGA_" + sceneName + ".bmp").c_str());
 }

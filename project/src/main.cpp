@@ -28,10 +28,6 @@
 #include "LeakDetector.h"
 #endif
 
-#ifndef SCENE_RESOURCE_DIR
-#define SCENE_RESOURCE_DIR "resources"
-#endif
-
 using namespace dae;
 using Clock = std::chrono::steady_clock;
 
@@ -217,9 +213,21 @@ int main(int argc, char* args[])
         return 1;
     }
 
+    std::unique_ptr<char, decltype(&SDL_free)> basePath(
+        SDL_GetBasePath(), &SDL_free);
+
+    if (!basePath)
+    {
+        std::cerr << "Cannot find executable directory: "
+            << SDL_GetError() << '\n';
+        return 1;
+    }
+
     std::filesystem::path scenePath(sceneName + ".json");
     if (scenePath.is_relative())
-        scenePath = std::filesystem::path(SCENE_RESOURCE_DIR) / scenePath;
+        scenePath = std::filesystem::path(basePath.get())
+        / "resources"
+        / scenePath;
 
     std::unique_ptr<Scene_File> scene;
     try
@@ -383,7 +391,7 @@ int main(int argc, char* args[])
 
             if (takeScreenshot && !benchmarking)
             {
-                if (renderer.SaveBufferToImage())
+                if (renderer.SaveBufferToImage(sceneName))
                     std::cerr << "Screenshot failed: " << SDL_GetError() << '\n';
                 else
                     std::cout << "Screenshot saved.\n";

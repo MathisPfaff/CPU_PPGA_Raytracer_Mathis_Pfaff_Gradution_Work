@@ -19,10 +19,6 @@ target_link_libraries(${PROJECT_NAME} PRIVATE FlyFish::FlyFish)
 
 target_link_libraries(${PROJECT_NAME} PRIVATE nlohmann_json::nlohmann_json)
 
-target_compile_definitions(${PROJECT_NAME} PRIVATE
-    SCENE_RESOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/resources"
-)
-
 # DirectX11
 option(DIRECTX_11_ENABLED "Enable DirectX 11 Support" OFF)
 if(DIRECTX_11_ENABLED)
@@ -36,20 +32,11 @@ if(DIRECTX_11_ENABLED)
 endif()
 
 # Copy resources to output folder
-set(RESOURCES_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/resources")
-file(GLOB_RECURSE RESOURCE_FILES
-    "${RESOURCES_SOURCE_DIR}/*.jpg"
-    "${RESOURCES_SOURCE_DIR}/*.png"
-    "${RESOURCES_SOURCE_DIR}/*.obj"
-    "${RESOURCES_SOURCE_DIR}/*.fx"
+add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_CURRENT_SOURCE_DIR}/resources"
+        "$<TARGET_FILE_DIR:${PROJECT_NAME}>/resources"
 )
-set(RESOURCES_OUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/resources/")
-file(MAKE_DIRECTORY ${RESOURCES_OUT_DIR})
-foreach(RESOURCE ${RESOURCE_FILES})
-    add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy ${RESOURCE}
-    ${RESOURCES_OUT_DIR})
-endforeach(RESOURCE)
 
 # Simple Directmedia Layer
 set(SDL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libs/SDL2-2.30.7")
