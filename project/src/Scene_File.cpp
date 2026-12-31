@@ -116,12 +116,12 @@ namespace dae
         if (!materials.is_object())
             throw std::runtime_error("Materials must be an object.");
 
-        std::map<std::string, unsigned char> materialIds;
+        std::map<std::string, MaterialId> materialIds;
 
         for (auto it = materials.begin(); it != materials.end(); ++it)
         {
             // Index 0 is already occupied by Scene's default material.
-            if (m_Materials.size() > 255)
+            if (m_Materials.size() > std::numeric_limits<MaterialId>::max())
                 throw std::runtime_error("Too many materials.");
 
             const auto color = ReadVector3(it.value());
@@ -136,7 +136,7 @@ namespace dae
             auto material = std::make_unique<Material_SolidColor>(
                 ColorRGB{ color.x, color.y, color.z });
 
-            const auto id = AddMaterial(material.get());
+            const MaterialId id = AddMaterial(material.get());
             material.release();
             materialIds.emplace(it.key(), id);
         }

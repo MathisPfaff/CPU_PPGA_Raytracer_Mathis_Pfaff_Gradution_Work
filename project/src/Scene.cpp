@@ -77,7 +77,7 @@ namespace dae {
 
 #pragma region Scene Helpers
 	Sphere* Scene::AddSphere(const flyfish::TriVector& origin, float radius,
-		unsigned char materialIndex)
+		MaterialId materialIndex)
 	{
 		Sphere sphere{};
 		sphere.origin = origin;
@@ -89,7 +89,7 @@ namespace dae {
 	}
 
 	Plane* Scene::AddPlane(const flyfish::Vector& plane,
-		unsigned char materialIndex)
+		MaterialId materialIndex)
 	{
 		Plane geometry{};
 		geometry.origin = plane;
@@ -99,7 +99,7 @@ namespace dae {
 		return &m_PlaneGeometries.back();
 	}
 
-	TriangleMesh* Scene::AddTriangleMesh(TriangleCullMode cullMode, unsigned char materialIndex)
+	TriangleMesh* Scene::AddTriangleMesh(TriangleCullMode cullMode, MaterialId materialIndex)
 	{
 		TriangleMesh m{};
 		m.cullMode = cullMode;
@@ -133,10 +133,10 @@ namespace dae {
 		return &m_Lights.back();
 	}
 
-	unsigned char Scene::AddMaterial(Material* pMaterial)
+	MaterialId Scene::AddMaterial(Material* pMaterial)
 	{
 		m_Materials.push_back(pMaterial);
-		return static_cast<unsigned char>(m_Materials.size() - 1);
+		return static_cast<MaterialId>(m_Materials.size() - 1);
 	}
 #pragma endregion
 #pragma endregion

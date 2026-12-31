@@ -52,13 +52,13 @@ namespace dae
 
 		Camera m_Camera{};
 
-		Sphere* AddSphere(const flyfish::TriVector& origin, float radius, unsigned char materialIndex = 0);
-		Plane* AddPlane(const flyfish::Vector& plane, unsigned char materialIndex = 0);
-		TriangleMesh* AddTriangleMesh(TriangleCullMode cullMode, unsigned char materialIndex = 0);
+		Sphere* AddSphere(const flyfish::TriVector& origin, float radius, MaterialId materialIndex = 0);
+		Plane* AddPlane(const flyfish::Vector& plane, MaterialId materialIndex = 0);
+		TriangleMesh* AddTriangleMesh(TriangleCullMode cullMode, MaterialId materialIndex = 0);
 
 		Light* AddPointLight(const Vector3& origin, float intensity, const ColorRGB& color);
 		Light* AddDirectionalLight(const Vector3& direction, float intensity, const ColorRGB& color);
-		unsigned char AddMaterial(Material* pMaterial);
+		MaterialId AddMaterial(Material* pMaterial);
 	};
 
 	class Scene_File final : public Scene

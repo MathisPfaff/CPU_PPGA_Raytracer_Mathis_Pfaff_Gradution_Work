@@ -10,20 +10,23 @@
 
 namespace dae
 {
+
+	using MaterialId = uint16_t;
+
 #pragma region GEOMETRY
 	struct Sphere final
 	{
 		flyfish::TriVector origin{};
 		float radius{};
 
-		unsigned char materialIndex{ 0 };
+		MaterialId materialIndex{ 0 };
 	};
 
 	struct Plane final
 	{
 		flyfish::Vector origin{};
 
-		unsigned char materialIndex{ 0 };
+		MaterialId materialIndex{ 0 };
 	};
 
 	enum class TriangleCullMode
@@ -46,7 +49,7 @@ namespace dae
 		flyfish::TriVector normal{};
 
 		TriangleCullMode cullMode{ TriangleCullMode::NoCulling };
-		unsigned char materialIndex{};
+		MaterialId materialIndex{ 0 };
 
 		void Build()
 		{
@@ -186,7 +189,7 @@ namespace dae
 		float uniformScale{ 1.f };
 
 		TriangleCullMode cullMode{ TriangleCullMode::BackFaceCulling };
-		unsigned char materialIndex{};
+		MaterialId materialIndex{ 0 };
 		bool useAABB{ true };
 	};
 #pragma endregion
@@ -236,7 +239,7 @@ namespace dae
 		float t = FLT_MAX;
 
 		bool didHit{ false };
-		unsigned char materialIndex{ 0 };
+		MaterialId materialIndex{ 0 };
 	};
 #pragma endregion
 }
